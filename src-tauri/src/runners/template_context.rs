@@ -108,6 +108,10 @@ impl TemplateContext {
         }
 
         let fallback = Self::sanitize_template_value(val);
+        // yt-dlp ends a default value at the first ")", so such values are written as plain text.
+        if fallback.contains(')') {
+          return fallback;
+        }
 
         return format!("%({primary_key}|{fallback}){fmt}");
       }
@@ -316,6 +320,14 @@ mod tests {
 
     let out = ctx.render_template("%(uploader,playlist_title,album)s-%(title).200s");
     assert_eq!(out, "%(uploader|my playlist)s-%(title).200s");
+  }
+
+  #[test]
+  fn combined_fields_fallback_with_parenthesis_is_written_directly() {
+    let ctx = create_context(&[("title", "Song (Official Video)")]);
+
+    let out = ctx.render_template("%(album,title)s.%(ext)s");
+    assert_eq!(out, "Song (Official Video).%(ext)s");
   }
 
   #[test]

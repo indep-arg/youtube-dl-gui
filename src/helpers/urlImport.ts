@@ -12,10 +12,18 @@ type UrlImportToast = {
   style: ToastStyle;
 };
 
-const URL_MATCHER = /https?:\/\/[^\s<>"'`]+/gi;
+// Commas end a URL because import files may be CSV.
+const URL_MATCHER = /https?:\/\/[^\s<>"'`,]+/gi;
 
 function unique(urls: string[]): string[] {
   return [...new Set(urls)];
+}
+
+function splitTokens(text: string): string[] {
+  return text
+    .split(/[\s,]+/)
+    .map(token => token.trim())
+    .filter(Boolean);
 }
 
 function normalizeUrlCandidate(value: string): string {
@@ -23,11 +31,7 @@ function normalizeUrlCandidate(value: string): string {
 }
 
 export function parseUrlInputText(text: string): ParsedUrlImport {
-  const tokens = text
-    .split(/[\s,]+/)
-    .map(token => token.trim())
-    .filter(Boolean);
-
+  const tokens = splitTokens(text);
   const urls = unique(tokens.filter(token => isValidUrl(token)));
   const skipped = tokens.filter(token => !isValidUrl(token)).length;
 
@@ -42,9 +46,7 @@ export function parseUrlFileText(text: string): ParsedUrlImport {
       .filter(candidate => isValidUrl(candidate)),
   );
 
-  const skipped = text
-    .split(/[\s,]+/)
-    .map(token => token.trim())
+  const skipped = splitTokens(text)
     .filter(token => token.startsWith('http://') || token.startsWith('https://'))
     .filter(token => !isValidUrl(normalizeUrlCandidate(token)))
     .length;

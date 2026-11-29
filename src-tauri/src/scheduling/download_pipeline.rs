@@ -35,17 +35,17 @@ pub struct DownloadEntry {
 }
 
 impl From<(DownloadItem, String)> for DownloadEntry {
-  fn from(item: (DownloadItem, String)) -> Self {
+  fn from((item, group_id): (DownloadItem, String)) -> Self {
     Self {
-      group_id: item.1,
-      id: item.0.id,
-      url: item.0.url,
-      playlist_item: item.0.playlist_item,
-      format: item.0.format,
-      subtitle_inventory: item.0.subtitle_inventory,
-      overrides: item.0.overrides,
-      template_context: item.0.template_context,
-      is_live: item.0.is_live,
+      group_id,
+      id: item.id,
+      url: item.url,
+      playlist_item: item.playlist_item,
+      format: item.format,
+      subtitle_inventory: item.subtitle_inventory,
+      overrides: item.overrides,
+      template_context: item.template_context,
+      is_live: item.is_live,
     }
   }
 }

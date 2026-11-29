@@ -1,7 +1,7 @@
 <template>
   <aside class="flex flex-col justify-between gap-2 h-full">
     <media-card-action-item
-        @click="removeItem"
+        @click="emit('remove')"
         :label="t('media.card.actions.remove')"
         :icon="XCircleIcon"
     />
@@ -13,32 +13,32 @@
     />
     <media-card-action-item
         v-if="canRetry"
-        @click="retryItem"
+        @click="emit('retry')"
         :label="t('media.card.actions.retry')"
         :icon="ArrowPathIcon"
     />
     <media-card-action-item
         v-else-if="canPause && group.isLive"
-        @click="stopItem"
+        @click="emit('stop')"
         :disabled="isSaving"
         :label="t('media.card.actions.stop')"
         :icon="StopIcon"
     />
     <media-card-action-item
        v-else-if="canPause"
-       @click="pauseItem"
+       @click="emit('pause')"
        :label="t('media.card.actions.pause')"
        :icon="PauseIcon"
     />
     <media-card-action-item
         v-else-if="canResume"
-        @click="resumeItem"
+        @click="emit('resume')"
         :label="t('media.card.actions.resume')"
         :icon="PlayIcon"
     />
     <media-card-action-item
         v-else
-        @click="downloadItem"
+        @click="emit('download')"
         :disabled="!canDownload"
         :label="t('media.card.actions.download')"
         :icon="ArrowDownTrayIcon"
@@ -121,30 +121,6 @@ const isValidExternalUrl = computed(() => {
     return false;
   }
 });
-
-const downloadItem = (): void => {
-  emit('download');
-};
-
-const pauseItem = (): void => {
-  emit('pause');
-};
-
-const stopItem = (): void => {
-  emit('stop');
-};
-
-const resumeItem = (): void => {
-  emit('resume');
-};
-
-const retryItem = (): void => {
-  emit('retry');
-};
-
-const removeItem = (): void => {
-  emit('remove');
-};
 
 const openExternalUrl = (): void => {
   void openUrl(group.url ?? '');

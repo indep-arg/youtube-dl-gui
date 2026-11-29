@@ -12,25 +12,18 @@ pub fn build_output_args(
   partial_download: Option<&PartialDownloadOverride>,
 ) -> Result<Vec<String>, String> {
   let mut args = vec!["--output-na-placeholder".into(), "".into()];
-  let video_postprocess_plan = matches!(
-    format_options.track_type,
-    TrackType::Video | TrackType::Both
-  )
-  .then(|| resolve_video_postprocess_plan(&output_settings.video))
-  .transpose()?;
+  let mut video_postprocessor_args = None;
 
   match format_options.track_type {
     TrackType::Audio => push_audio_output_args(&mut args, format_options, output_settings),
     TrackType::Video | TrackType::Both => {
-      let plan = video_postprocess_plan
-        .as_ref()
-        .expect("video postprocess plan should be resolved");
-      push_video_output_args(&mut args, plan, output_settings);
+      let plan = resolve_video_postprocess_plan(&output_settings.video)?;
+      push_video_output_args(&mut args, &plan, output_settings);
+      video_postprocessor_args = plan.postprocessor_args;
     }
   }
 
-  if let Some(postprocessor_args) = video_postprocess_plan.and_then(|plan| plan.postprocessor_args)
-  {
+  if let Some(postprocessor_args) = video_postprocessor_args {
     args.push("--postprocessor-args".into());
     args.push(postprocessor_args);
   }
@@ -46,34 +39,22 @@ fn push_audio_output_args(
   format_options: &FormatOptions,
   output_settings: &OutputSettings,
 ) {
-  match output_settings.audio.policy {
-    TranscodePolicy::Never => {
-      if output_settings.add_thumbnail && output_settings.audio.format.supports_embedded_thumbnail()
-      {
-        args.push("--embed-thumbnail".into());
-      }
-    }
-    TranscodePolicy::AllowReencode => {
-      args.push("--audio-format".into());
-      args.push(audio_format_arg(output_settings.audio.format).into());
+  let format = output_settings.audio.format;
+  if output_settings.audio.policy == TranscodePolicy::AllowReencode {
+    args.push("--audio-format".into());
+    args.push(audio_format_arg(format).into());
 
-      if output_settings
-        .audio
-        .format
-        .supports_audio_quality_selection()
-      {
-        args.push("--audio-quality".into());
-        match format_options.abr {
-          Some(abr) => args.push(format!("{abr}k")),
-          None => args.push("0".into()),
-        }
-      }
-
-      if output_settings.add_thumbnail && output_settings.audio.format.supports_embedded_thumbnail()
-      {
-        args.push("--embed-thumbnail".into());
-      }
+    if format.supports_audio_quality_selection() {
+      args.push("--audio-quality".into());
+      args.push(match format_options.abr {
+        Some(abr) => format!("{abr}k"),
+        None => "0".into(),
+      });
     }
+  }
+
+  if output_settings.add_thumbnail && format.supports_embedded_thumbnail() {
+    args.push("--embed-thumbnail".into());
   }
 }
 
@@ -83,21 +64,13 @@ fn push_video_output_args(
   output_settings: &OutputSettings,
 ) {
   match plan.operation {
-    VideoPostprocessOperation::None => {
-      if output_settings.add_thumbnail {
-        args.push("--embed-thumbnail".into());
-      }
-    }
+    VideoPostprocessOperation::None => {}
     VideoPostprocessOperation::Remux => {
       let container = plan.container.expect("remux plan should have a container");
       args.push("--merge-output-format".into());
       args.push(container.into());
       args.push("--remux-video".into());
       args.push(container.into());
-
-      if output_settings.add_thumbnail {
-        args.push("--embed-thumbnail".into());
-      }
     }
     VideoPostprocessOperation::Reencode => {
       let container = plan
@@ -105,11 +78,11 @@ fn push_video_output_args(
         .expect("reencode plan should have a container");
       args.push("--recode-video".into());
       args.push(container.into());
-
-      if output_settings.add_thumbnail {
-        args.push("--embed-thumbnail".into());
-      }
     }
+  }
+
+  if output_settings.add_thumbnail {
+    args.push("--embed-thumbnail".into());
   }
 }
 
@@ -118,28 +91,17 @@ fn push_common_output_flags(
   output_settings: &OutputSettings,
   partial_download: Option<&PartialDownloadOverride>,
 ) {
-  if output_settings.add_metadata {
-    args.push("--add-metadata".into());
-  }
-
-  if output_settings.save_thumbnail {
-    args.push("--write-thumbnail".into());
-  }
-
-  if output_settings.restrict_filenames {
-    args.push("--restrict-filenames".into());
-  }
-
-  if output_settings.write_info_json {
-    args.push("--write-info-json".into());
-  }
-
-  if output_settings.write_description {
-    args.push("--write-description".into());
-  }
-
-  if output_settings.split_chapters {
-    args.push("--split-chapters".into());
+  for (enabled, flag) in [
+    (output_settings.add_metadata, "--add-metadata"),
+    (output_settings.save_thumbnail, "--write-thumbnail"),
+    (output_settings.restrict_filenames, "--restrict-filenames"),
+    (output_settings.write_info_json, "--write-info-json"),
+    (output_settings.write_description, "--write-description"),
+    (output_settings.split_chapters, "--split-chapters"),
+  ] {
+    if enabled {
+      args.push(flag.into());
+    }
   }
 
   if let Some(value) = build_download_sections_arg(partial_download) {
@@ -303,12 +265,6 @@ fn parse_custom_postprocess_args(raw: &str) -> Result<Option<String>, String> {
 fn build_download_sections_arg(
   partial_download: Option<&PartialDownloadOverride>,
 ) -> Option<String> {
-  partial_download?
-    .section
-    .as_ref()
-    .map(build_download_section)
-}
-
-fn build_download_section(section: &crate::models::download::DownloadSection) -> String {
-  format!("*{}-{}", section.start, section.end)
+  let section = partial_download?.section.as_ref()?;
+  Some(format!("*{}-{}", section.start, section.end))
 }

@@ -15,7 +15,7 @@ use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, Emitter, Error, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, Wry};
 use tokio::fs;
 use tokio::io::AsyncWriteExt;
 
@@ -186,15 +186,11 @@ impl BinariesManager {
     }
   }
 
-  fn canonical_path(&self, tool: &str) -> Result<PathBuf, Error> {
-    let base = &self.bin_dir;
-    #[cfg(windows)]
-    {
-      Ok(base.join(format!("{tool}.exe")))
-    }
-    #[cfg(not(windows))]
-    {
-      Ok(base.join(tool))
+  fn canonical_path(&self, tool: &str) -> PathBuf {
+    if cfg!(windows) {
+      self.bin_dir.join(format!("{tool}.exe"))
+    } else {
+      self.bin_dir.join(tool)
     }
   }
 
@@ -250,7 +246,7 @@ impl BinariesManager {
       }
 
       let version_ok = meta.versions.get(name).is_some_and(|v| *v == info.version);
-      let canonical = self.canonical_path(name)?;
+      let canonical = self.canonical_path(name);
       // A file that is there but is not a program (e.g. an archive that an older
       // version could not unpack) is installed again.
       let usable = is_program(&canonical).await;
@@ -265,7 +261,7 @@ impl BinariesManager {
 
   pub async fn check(&self) -> Result<CheckResult, AnyError> {
     let bin = &self.bin_dir;
-    tokio::fs::create_dir_all(&bin).await?;
+    fs::create_dir_all(bin).await?;
 
     let meta_path = bin.join("metadata.json");
     let meta = self.load_metadata(&meta_path).await?;
@@ -276,14 +272,14 @@ impl BinariesManager {
 
     let manifest = self.fetch_manifest().await?;
     let plan = self.build_plan(&manifest, &meta, &arch, None).await?;
-    let tools: Vec<String> = plan.iter().map(|(n, _)| (*n).to_string()).collect();
+    let tools = plan.iter().map(|(n, _)| (*n).to_string()).collect();
 
     Ok(CheckResult { tools })
   }
 
   pub async fn ensure(&self, allow: Option<&[String]>) -> Result<(), AnyError> {
     let bin = &self.bin_dir;
-    tokio::fs::create_dir_all(&bin).await?;
+    fs::create_dir_all(bin).await?;
 
     let meta_path = bin.join("metadata.json");
     let mut meta = self.load_metadata(&meta_path).await?;
@@ -322,10 +318,12 @@ impl BinariesManager {
         let entry = Self::select_file(&later_info.files, &arch)
           .filter(|(_, f)| f.bundle.is_none())
           .and_then(|(_, f)| f.entry.clone());
-        if let (Some(entry), Ok(canonical)) = (entry, self.canonical_path(later_name)) {
-          shared
-            .later_tools
-            .push((later_name.to_string(), canonical, entry));
+        if let Some(entry) = entry {
+          shared.later_tools.push((
+            later_name.to_string(),
+            self.canonical_path(later_name),
+            entry,
+          ));
         }
       }
 
@@ -335,41 +333,26 @@ impl BinariesManager {
       {
         Ok(extracted) => {
           extracted_early.extend(extracted);
-          // only update meta + successes on fully successful install
           meta.versions.insert(name.to_string(), info.version.clone());
           successes.push(name.to_string());
         }
-        Err(err) => {
-          failures.push(err);
-        }
+        Err(err) => failures.push(err),
       }
     }
 
-    meta.is_locked = false;
-
-    if let Err(e) = self.save_metadata(&meta_path, &meta).await {
-      let msg = e.to_string();
-      let _ = self.app.emit(
-        "binary_update_complete",
-        ToolResult {
-          successes,
-          failures: failures.clone(),
-          error: Some(msg),
-        },
-      );
-      return Err(e);
-    }
-
+    let saved = self.save_metadata(&meta_path, &meta).await;
+    let any_failed = !failures.is_empty();
     let _ = self.app.emit(
       "binary_update_complete",
       ToolResult {
         successes,
-        failures: failures.clone(),
-        error: None,
+        failures,
+        error: saved.as_ref().err().map(|e| e.to_string()),
       },
     );
+    saved?;
 
-    if !failures.is_empty() {
+    if any_failed {
       return Err("one or more tools failed to install".into());
     }
 
@@ -415,7 +398,8 @@ impl BinariesManager {
     let mut extracted_for_others = Vec::new();
     if shared.already_extracted {
       // Its binary came out of the archive together with an earlier tool.
-      self.report_reused(name, &dest).await;
+      let size = fs::metadata(&dest).await.map(|m| m.len()).unwrap_or(0);
+      self.emit_progress(name, size, size, true);
       let _ = remove_archive(&dest, shared.keep_archive).await;
     } else {
       match self.download_and_verify(name, file, &dest, shared).await {
@@ -433,12 +417,7 @@ impl BinariesManager {
       }
     }
 
-    let canonical = match self.canonical_path(name) {
-      Ok(path) => path,
-      Err(e) => {
-        return self.fail_stage(name, &info.version, "canonical_path", e.to_string());
-      }
-    };
+    let canonical = self.canonical_path(name);
 
     if !is_program(&canonical).await {
       let err = format!(
@@ -458,16 +437,14 @@ impl BinariesManager {
     Ok(extracted_for_others)
   }
 
-  /// Tells the install screen that this tool needs no download of its own.
-  async fn report_reused(&self, tool: &str, archive: &Path) {
-    let size = fs::metadata(archive).await.map(|m| m.len()).unwrap_or(0);
+  fn emit_progress(&self, tool: &str, received: u64, total: u64, reused: bool) {
     let _ = self.app.emit(
       "binary_download_progress",
       ToolProgress {
         tool: tool.to_string(),
-        received: size,
-        total: size,
-        reused: true,
+        total,
+        received,
+        reused,
       },
     );
   }
@@ -560,15 +537,7 @@ impl BinariesManager {
   ) -> Result<(), AnyError> {
     if reuse {
       let size = fs::metadata(dest).await?.len();
-      let _ = self.app.emit(
-        "binary_download_progress",
-        ToolProgress {
-          tool: tool.to_string(),
-          received: size,
-          total: size,
-          reused: true,
-        },
-      );
+      self.emit_progress(tool, size, size, true);
       return Ok(());
     }
 
@@ -592,15 +561,7 @@ impl BinariesManager {
         continue;
       }
       last_report = Some(Instant::now());
-      let _ = self.app.emit(
-        "binary_download_progress",
-        ToolProgress {
-          tool: tool.to_string(),
-          received,
-          total,
-          reused: false,
-        },
-      );
+      self.emit_progress(tool, received, total, false);
     }
 
     let hash = hex::encode(hasher.finalize());
@@ -621,71 +582,61 @@ impl BinariesManager {
     shared: &SharedArchive,
   ) -> Result<Vec<PathBuf>, AnyError> {
     let keep_archive = shared.keep_archive;
-    let canonical = self.canonical_path(tool)?;
+    let canonical = self.canonical_path(tool);
     // Binaries of other tools that were extracted from the same archive.
     let mut extras: Vec<PathBuf> = Vec::new();
     let parent = dest.parent().unwrap();
 
-    if let Some(ext) = dest.extension().and_then(|e| e.to_str()) {
-      match ext {
-        "zip" => {
-          if let Some(b) = bundle {
-            let (dir, _entry_abs) = extract_zip_bundle(
-              dest,
-              parent,
-              b.folder_name.as_deref(),
-              Path::new(&b.entry),
-              b.rename_entry_to.as_deref(),
-            )
-            .await?;
-            remove_archive(dest, keep_archive).await?;
-            self
-              .hoist_bundle_contents_into_bin(&dir, &canonical)
-              .await?;
-          } else {
-            extract_zip(tool, canonical.clone(), dest, parent, entry).await?;
-            remove_archive(dest, keep_archive).await?;
-          }
-        }
-        "bz2" | "xz" => {
-          let compression = TarCompression::from_extension(ext).expect("bz2 or xz");
-          if let Some(b) = bundle {
-            let (dir, _entry_abs) = extract_tar_bundle(
-              dest,
-              parent,
-              b.folder_name.as_deref(),
-              Path::new(&b.entry),
-              b.rename_entry_to.as_deref(),
-              compression,
-            )
-            .await?;
-            remove_archive(dest, keep_archive).await?;
-            self
-              .hoist_bundle_contents_into_bin(&dir, &canonical)
-              .await?;
-          } else if let Some(entry) = entry {
-            // One pass over the archive for this tool and the later ones.
-            let mut targets = vec![(canonical.clone(), entry.to_string())];
-            targets.extend(
-              shared
-                .later_tools
-                .iter()
-                .map(|(_, path, entry)| (path.clone(), entry.clone())),
-            );
-            let written = extract_tar_entries(dest, parent, targets, compression).await?;
-            extras = written.into_iter().filter(|p| *p != canonical).collect();
-            remove_archive(dest, keep_archive).await?;
-          } else {
-            extract_tar(tool, canonical.clone(), dest, parent, None, compression).await?;
-            remove_archive(dest, keep_archive).await?;
-          }
-        }
-        _ => {
-          fs::rename(dest, &canonical).await?;
+    match dest.extension().and_then(|e| e.to_str()) {
+      Some("zip") => {
+        if let Some(b) = bundle {
+          let (dir, _entry_abs) = extract_zip_bundle(
+            dest,
+            parent,
+            b.folder_name.as_deref(),
+            Path::new(&b.entry),
+            b.rename_entry_to.as_deref(),
+          )
+          .await?;
+          remove_archive(dest, keep_archive).await?;
+          hoist_bundle_contents_into_bin(&dir, &canonical).await?;
+        } else {
+          extract_zip(tool, canonical.clone(), dest, parent, entry).await?;
+          remove_archive(dest, keep_archive).await?;
         }
       }
-    } else {
-      fs::rename(dest, &canonical).await?;
+      Some(ext @ ("bz2" | "xz")) => {
+        let compression = TarCompression::from_extension(ext).expect("bz2 or xz");
+        if let Some(b) = bundle {
+          let (dir, _entry_abs) = extract_tar_bundle(
+            dest,
+            parent,
+            b.folder_name.as_deref(),
+            Path::new(&b.entry),
+            b.rename_entry_to.as_deref(),
+            compression,
+          )
+          .await?;
+          remove_archive(dest, keep_archive).await?;
+          hoist_bundle_contents_into_bin(&dir, &canonical).await?;
+        } else if let Some(entry) = entry {
+          // One pass over the archive for this tool and the later ones.
+          let mut targets = vec![(canonical.clone(), entry.to_string())];
+          targets.extend(
+            shared
+              .later_tools
+              .iter()
+              .map(|(_, path, entry)| (path.clone(), entry.clone())),
+          );
+          let written = extract_tar_entries(dest, parent, targets, compression).await?;
+          extras = written.into_iter().filter(|p| *p != canonical).collect();
+          remove_archive(dest, keep_archive).await?;
+        } else {
+          extract_tar(tool, canonical.clone(), dest, parent, None, compression).await?;
+          remove_archive(dest, keep_archive).await?;
+        }
+      }
+      _ => fs::rename(dest, &canonical).await?,
     }
 
     #[cfg(unix)]
@@ -704,11 +655,9 @@ impl BinariesManager {
   }
 
   async fn load_metadata(&self, path: &Path) -> Result<Metadata, AnyError> {
-    if let Ok(bytes) = fs::read(path).await {
-      let meta = serde_json::from_slice(&bytes)?;
-      Ok(meta)
-    } else {
-      Ok(Metadata::default())
+    match fs::read(path).await {
+      Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+      Err(_) => Ok(Metadata::default()),
     }
   }
 
@@ -729,26 +678,25 @@ impl BinariesManager {
       },
     );
   }
+}
 
-  pub async fn hoist_bundle_contents_into_bin(
-    &self,
-    bundle_root: &Path,
-    canonical: &Path,
-  ) -> Result<(), AnyError> {
-    let bin_dir = canonical
-      .parent()
-      .ok_or("canonical has no parent directory")?
-      .to_path_buf();
+async fn hoist_bundle_contents_into_bin(
+  bundle_root: &Path,
+  canonical: &Path,
+) -> Result<(), AnyError> {
+  let bin_dir = canonical
+    .parent()
+    .ok_or("canonical has no parent directory")?
+    .to_path_buf();
 
-    tokio::fs::create_dir_all(&bin_dir).await?;
+  fs::create_dir_all(&bin_dir).await?;
 
-    let src = bundle_root.to_path_buf();
-    tokio::task::spawn_blocking(move || replace_entries(&src, &bin_dir)).await??;
+  let src = bundle_root.to_path_buf();
+  tokio::task::spawn_blocking(move || replace_entries(&src, &bin_dir)).await??;
 
-    let _ = fs::remove_dir_all(bundle_root).await;
+  let _ = fs::remove_dir_all(bundle_root).await;
 
-    Ok(())
-  }
+  Ok(())
 }
 
 /// Moves everything in `from` into `into`, replacing what is there (yt-dlp and

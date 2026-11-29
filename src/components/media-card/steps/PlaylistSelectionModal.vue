@@ -174,11 +174,10 @@ function removeRow(id: string) {
 }
 
 function setRowType(id: string, type: PlaylistSelectionRow['type']) {
-  draft.value.rows = draft.value.rows.map(row => (
-    row.id === id
-      ? (type === 'single' ? { id, type, index: null } : { id, type, start: null, end: null })
-      : row
-  ));
+  draft.value.rows = draft.value.rows.map((row) => {
+    if (row.id !== id) return row;
+    return type === 'single' ? { id, type, index: null } : { id, type, start: null, end: null };
+  });
 }
 
 defineExpose({

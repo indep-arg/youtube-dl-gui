@@ -125,9 +125,7 @@ const watchClipboardStore = useWatchClipboardStore();
 const doPolling = computed(() => settingsStore.settings.input.autoFillClipboard || watchClipboardStore.isActive);
 const hasActiveInputFilters = computed(() => isInputFiltersActive(settingsStore.settings.inputFilters));
 
-const { content: clipboardContent, poll } = useClipboard({
-  doPolling,
-});
+const { content: clipboardContent, poll } = useClipboard({ doPolling });
 
 const input = ref<HTMLInputElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -138,18 +136,12 @@ const inputPlaceholder = computed(() => {
     return t('layout.header.watchClipboardPlaceholder');
   }
   const defaultPlaceholder = t('layout.header.placeholder');
-  if (clipboardHasValidUrl.value) {
-    return clipboardContent.value ?? defaultPlaceholder;
-  } else {
-    return defaultPlaceholder;
-  }
+  return clipboardHasValidUrl.value ? (clipboardContent.value ?? defaultPlaceholder) : defaultPlaceholder;
 });
 
 const clipboardHasValidUrl = computed(() => isValidUrl(clipboardContent));
 
-const isInputDisabled = computed(() => {
-  return url.value.length === 0 && !clipboardHasValidUrl.value;
-});
+const isInputDisabled = computed(() => url.value.length === 0 && !clipboardHasValidUrl.value);
 
 const url = ref('');
 
@@ -165,7 +157,13 @@ async function addClipboardUrlToQueue(urlToRecord: string) {
 function addFromInput(immediateDownload: boolean = false) {
   const urlToSubmit = url.value.length > 0 ? url.value : clipboardContent.value;
   if (!urlToSubmit) return;
-  void processParsedUrls(parseUrlInputText(urlToSubmit), immediateDownload, true);
+  const result = parseUrlInputText(urlToSubmit);
+  if (result.urls.length === 0) {
+    const toast = getUrlImportToast(result);
+    toastStore.showToast(toast.message, { style: toast.style });
+    return;
+  }
+  void processParsedUrls(result, immediateDownload, true);
   void router.push('/');
   url.value = '';
 }
@@ -217,14 +215,22 @@ async function handleFileSelection(event: Event) {
     return;
   }
 
+  const immediateDownload = fileImportImmediateDownload.value;
+  fileImportImmediateDownload.value = false;
+
+  let text: string;
   try {
-    const text = await file.text();
-    await processParsedUrls(parseUrlFileText(text), fileImportImmediateDownload.value);
+    text = await file.text();
   } catch {
     const toast = getUrlImportReadErrorToast();
     toastStore.showToast(toast.message, { style: toast.style });
-  } finally {
-    fileImportImmediateDownload.value = false;
+    return;
+  }
+
+  try {
+    await processParsedUrls(parseUrlFileText(text), immediateDownload);
+  } catch (error) {
+    console.error(error);
   }
 }
 

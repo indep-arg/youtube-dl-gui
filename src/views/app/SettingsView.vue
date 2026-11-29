@@ -9,7 +9,6 @@
             :mainDisabled="!hasChanges || isResetting"
             :mainLoading="isSaving"
             :caretAriaLabel="t('layout.footer.queue.more')"
-            caretClass="px-2"
             mainType="submit"
         >
           <template #main>

@@ -35,7 +35,7 @@ pub fn build_location_args(
     .filter(|dir| !dir.trim().is_empty())
     .or(preferred_dir.map(String::as_str))
     .map(PathBuf::from)
-    .unwrap_or_else(|| global_dir.clone());
+    .unwrap_or(global_dir);
 
   let output_dir = base_dir.join(prefix_dir);
   let output_path = output_dir.join(filename);

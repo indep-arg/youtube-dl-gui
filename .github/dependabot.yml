@@ -44,6 +44,11 @@ updates:
       # Must match the Playwright image in .github/workflows/vue-ci.yml;
       # update both together by hand.
       - dependency-name: "@playwright/test"
+      # Held on 2.12 to match the Rust tauri crate (see the cargo entry below).
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: "@tauri-apps/cli"
+        update-types: ["version-update:semver-minor"]
 
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -59,3 +64,12 @@ updates:
       minor-and-patch:
         update-types: ["minor", "patch"]
         exclude-patterns: ["tauri", "tauri-*"]
+    ignore:
+      # tauri 2.13 needs gtk 0.19, but tauri-plugin-dialog 2.8.4 still uses rfd 0.17
+      # (gtk 0.18), and two gtk versions cannot be linked together. Remove this rule
+      # and the two @tauri-apps rules above, and the ~2.12 pins in package.json and
+      # Cargo.toml, when a tauri-plugin-dialog release uses rfd 0.18.
+      - dependency-name: tauri
+        update-types: ["version-update:semver-minor"]
+      - dependency-name: tauri-build
+        update-types: ["version-update:semver-minor"]

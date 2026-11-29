@@ -39,4 +39,16 @@ describe('urlImport', () => {
     ]);
     expect(result.skipped).toBe(3);
   });
+
+  it('stops a file url at a comma so csv columns are not included', () => {
+    const result = parseUrlFileText(
+      'https://example.com/watch?v=abc,Song title\nhttps://example.com/a,https://example.com/b',
+    );
+
+    expect(result.urls).toEqual([
+      'https://example.com/watch?v=abc',
+      'https://example.com/a',
+      'https://example.com/b',
+    ]);
+  });
 });

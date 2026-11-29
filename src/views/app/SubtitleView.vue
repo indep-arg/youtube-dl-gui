@@ -187,9 +187,7 @@ const subtitleSettings = ref<SubtitleSettings>(
 const languageQuery = ref('');
 const isSaving = ref(false);
 
-const hasChanges = computed(() => {
-  return !areSubtitleSettingsEqual(subtitleSettings.value, settingsStore.settings.subtitles);
-});
+const hasChanges = computed(() => !areSubtitleSettingsEqual(subtitleSettings.value, settingsStore.settings.subtitles));
 
 const languageSelection = computed({
   get: () => subtitleSettings.value.languages,

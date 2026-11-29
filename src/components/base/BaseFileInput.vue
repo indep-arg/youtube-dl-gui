@@ -134,7 +134,6 @@ const { label, invalid, clearable, directory, showRecent, validatorMessage, rece
     required: false,
     default: () => [],
   },
-  recentTitle: {},
 });
 
 const inputText = computed(() => {

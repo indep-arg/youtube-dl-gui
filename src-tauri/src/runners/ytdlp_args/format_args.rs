@@ -55,44 +55,35 @@ fn build_video_format_args(
 }
 
 fn audio_selector(audio_track_pref: &TrackPreference) -> String {
-  match audio_track_pref.language.as_deref() {
-    Some(language) => {
-      let mut selectors: Vec<String> = language_candidates(language)
-        .into_iter()
-        .map(|lang| format!("ba[language={lang}]"))
-        .collect();
-      selectors.extend(["ba".into(), "best".into()]);
-      selectors.join("/")
-    }
-    None => "ba/best".into(),
-  }
+  let mut selectors: Vec<String> = audio_track_pref
+    .language
+    .as_deref()
+    .map(language_candidates)
+    .unwrap_or_default()
+    .into_iter()
+    .map(|lang| format!("ba[language={lang}]"))
+    .collect();
+  selectors.extend(["ba".into(), "best".into()]);
+  selectors.join("/")
 }
 
 fn video_only_selector(
   selector_filter: &SelectorFilter,
   video_track_pref: &TrackPreference,
 ) -> String {
-  match video_track_pref.language.as_deref() {
-    Some(language) => {
-      let mut selectors: Vec<String> = language_candidates(language)
-        .into_iter()
-        .flat_map(|lang| selector_filter.bounded_variants(&format!("bv*[language={lang}]")))
-        .collect();
+  let mut selectors = Vec::new();
+  if let Some(language) = video_track_pref.language.as_deref() {
+    for base in ["bv*", "b"] {
       selectors.extend(
         language_candidates(language)
           .into_iter()
-          .flat_map(|lang| selector_filter.bounded_variants(&format!("b[language={lang}]"))),
+          .flat_map(|lang| selector_filter.bounded_variants(&format!("{base}[language={lang}]"))),
       );
-      selectors.extend(selector_filter.bounded_variants("bv"));
-      selectors.extend(selector_filter.bounded_variants("b"));
-      selectors.join("/")
-    }
-    None => {
-      let mut selectors = selector_filter.bounded_variants("bv");
-      selectors.extend(selector_filter.bounded_variants("b"));
-      selectors.join("/")
     }
   }
+  selectors.extend(selector_filter.bounded_variants("bv"));
+  selectors.extend(selector_filter.bounded_variants("b"));
+  selectors.join("/")
 }
 
 fn combined_selector(
@@ -100,8 +91,8 @@ fn combined_selector(
   audio_track_pref: &TrackPreference,
   video_track_pref: &TrackPreference,
 ) -> String {
-  if let Some(language) = audio_track_pref.language.as_deref() {
-    let mut selectors: Vec<String> = language_candidates(language)
+  let mut selectors: Vec<String> = if let Some(language) = audio_track_pref.language.as_deref() {
+    language_candidates(language)
       .into_iter()
       .flat_map(|lang| {
         [
@@ -125,26 +116,9 @@ fn combined_selector(
           format!("{}+ba[language={lang}]", selector_filter.apply_fps("bv")),
         ]
       })
-      .collect();
-    selectors.extend([
-      format!("{}+ba", selector_filter.apply_height_and_fps("bv*")),
-      selector_filter.apply_height_and_fps("b"),
-      format!("{}+ba", selector_filter.apply_height("bv*")),
-      selector_filter.apply_height("b"),
-      format!("{}+ba", selector_filter.apply_fps("bv*")),
-      selector_filter.apply_fps("b"),
-      format!("{}+ba", selector_filter.apply("bv*")),
-      selector_filter.apply("b"),
-    ]);
-    return selectors.join("/");
-  }
-
-  if let Some(language) = video_track_pref
-    .language
-    .as_deref()
-    .or(audio_track_pref.language.as_deref())
-  {
-    let mut selectors: Vec<String> = language_candidates(language)
+      .collect()
+  } else if let Some(language) = video_track_pref.language.as_deref() {
+    language_candidates(language)
       .into_iter()
       .flat_map(|lang| {
         [
@@ -165,31 +139,22 @@ fn combined_selector(
           selector_filter.apply_fps(&format!("b[language={lang}]")),
         ]
       })
-      .collect();
-    selectors.extend([
-      format!("{}+ba", selector_filter.apply_height_and_fps("bv*")),
-      selector_filter.apply_height_and_fps("b"),
-      format!("{}+ba", selector_filter.apply_height("bv*")),
-      selector_filter.apply_height("b"),
-      format!("{}+ba", selector_filter.apply_fps("bv*")),
-      selector_filter.apply_fps("b"),
-      format!("{}+ba", selector_filter.apply("bv*")),
-      selector_filter.apply("b"),
-    ]);
-    return selectors.join("/");
-  }
+      .collect()
+  } else {
+    Vec::new()
+  };
 
-  [
+  selectors.extend([
     format!("{}+ba", selector_filter.apply_height_and_fps("bv*")),
     selector_filter.apply_height_and_fps("b"),
     format!("{}+ba", selector_filter.apply_height("bv*")),
     selector_filter.apply_height("b"),
     format!("{}+ba", selector_filter.apply_fps("bv*")),
     selector_filter.apply_fps("b"),
-    format!("{}+ba", selector_filter.apply("bv*")),
-    selector_filter.apply("b"),
-  ]
-  .join("/")
+    "bv*+ba".to_string(),
+    "b".to_string(),
+  ]);
+  selectors.join("/")
 }
 
 fn audio_sort_fields(
@@ -322,19 +287,8 @@ impl SelectorFilter {
     }
   }
 
-  fn apply(&self, selector: &str) -> String {
-    selector.to_string()
-  }
-
   fn apply_height_and_fps(&self, selector: &str) -> String {
-    let mut out = selector.to_string();
-    if let Some(height) = self.height {
-      out.push_str(&format!("[height<={height}]"));
-    }
-    if let Some(fps) = self.fps {
-      out.push_str(&format!("[fps<={fps}]"));
-    }
-    out
+    self.apply_fps(&self.apply_height(selector))
   }
 
   fn apply_height(&self, selector: &str) -> String {

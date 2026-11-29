@@ -46,7 +46,8 @@
         class="toggle toggle-primary"
     />
     <p class="label" v-if="isWindows">{{ t('settings.system.autoStartMinimised.hint.windows') }}</p>
-    <p class="label" v-else>{{ t('settings.system.autoStartMinimised.hint.generic') }}</p>  </base-fieldset>
+    <p class="label" v-else>{{ t('settings.system.autoStartMinimised.hint.generic') }}</p>
+  </base-fieldset>
 </template>
 
 <script setup lang="ts">

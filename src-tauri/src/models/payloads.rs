@@ -69,10 +69,7 @@ impl MediaFatalPayload {
       internal: true,
       message,
       details,
-      timestamp: std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0),
+      timestamp: crate::models::unix_millis(),
     }
   }
 
@@ -84,10 +81,7 @@ impl MediaFatalPayload {
       internal: false,
       message,
       details: None,
-      timestamp: std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0),
+      timestamp: crate::models::unix_millis(),
     }
   }
 }

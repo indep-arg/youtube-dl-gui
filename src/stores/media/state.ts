@@ -31,10 +31,7 @@ export const useMediaStateStore = defineStore('media-state', () => {
   const setGroupState = (groupId: string, state: MediaState) => {
     const leader = groupStore.findGroupLeader(groupId);
     if (!leader) return;
-    setState(
-      leader.id,
-      state,
-    );
+    setState(leader.id, state);
   };
 
   const getGroupState = (groupId: string): MediaState | undefined => {

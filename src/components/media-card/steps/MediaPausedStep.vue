@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, PropType, ref, watch } from 'vue';
+import { computed, PropType } from 'vue';
 import { useMediaProgressStore } from '../../../stores/media/progress';
 import BaseProgress from '../../base/BaseProgress.vue';
 import { capitalizeFirstLetter } from '../../../helpers/progress';
@@ -61,24 +61,10 @@ const { group } = defineProps({
 const store = useMediaProgressStore();
 const progress = computed(() => store.findDownloadProgress(group.id));
 
-const isIndeterminate = computed(() => {
-  if (!progress.value) return true;
-  return progress.value.stage !== ProgressStage.downloading;
-});
+const isIndeterminate = computed(() => progress.value?.stage !== ProgressStage.downloading);
 
 const percent = computed(() =>
   progress.value?.percentage ?? 0);
-
-const rawEta = computed(() => progress.value?.etaSecs ?? 0);
-const displayEta = ref(rawEta.value);
-
-const alpha = 0.2;
-
-watch(rawEta, (newEta) => {
-  displayEta.value = Math.round(
-    displayEta.value * (1 - alpha) + newEta * alpha,
-  );
-});
 
 const etaDisplay = computed(() =>
   progress.value?.etaSecs != null ? formatDuration(progress.value.etaSecs) : '-');

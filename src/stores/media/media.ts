@@ -17,6 +17,7 @@ import { resolvePlaylistIndex } from '../../helpers/playlistNumbering';
 import { useWatchClipboardStore } from '../watchClipboard.ts';
 import { settingsToInputFilterOverride } from '../../helpers/inputFilters.ts';
 import { findSitePreset } from '../../helpers/sitePresets.ts';
+import { omit } from '../../helpers/groups.ts';
 import {
   applyPlaylistSelectionToEntries,
   buildPlaylistItemsSpec,
@@ -29,8 +30,7 @@ type PendingReadyGroup = {
 };
 
 function cloneDownloadOverrides(overrides?: DownloadOverrides): DownloadOverrides | undefined {
-  if (!overrides) return undefined;
-  return structuredClone(overrides);
+  return overrides ? structuredClone(overrides) : undefined;
 }
 
 export const useMediaStore = defineStore('media', () => {
@@ -97,11 +97,7 @@ export const useMediaStore = defineStore('media', () => {
 
       item.isLeader = true;
       group.items[item.id] = item;
-      const { id, groupId: gid, isLeader, ...meta } = item;
-      void id;
-      void gid;
-      void isLeader;
-      Object.assign(group, meta);
+      Object.assign(group, omit(item, ['id', 'groupId', 'isLeader']));
       group.total = total;
       group.processed = 0;
       if (group.skipPlaylistSelection) {
@@ -126,11 +122,7 @@ export const useMediaStore = defineStore('media', () => {
     group.items[item.id] = item;
 
     if (isFirst) {
-      const { id, groupId: gid, isLeader, ...meta } = item;
-      void id;
-      void gid;
-      void isLeader;
-      Object.assign(group, meta);
+      Object.assign(group, omit(item, ['id', 'groupId', 'isLeader']));
     }
 
     group.total = total;
@@ -283,10 +275,7 @@ export const useMediaStore = defineStore('media', () => {
   ) {
     if (!overrides) return;
     for (const nextGroupId of nextGroupIds) {
-      const clonedOverrides = cloneDownloadOverrides(overrides);
-      if (clonedOverrides) {
-        optionsStore.setOverrides(nextGroupId, clonedOverrides);
-      }
+      optionsStore.setOverrides(nextGroupId, structuredClone(overrides));
     }
     optionsStore.removeOverrides(previousGroupId);
   }
@@ -328,9 +317,12 @@ export const useMediaStore = defineStore('media', () => {
     skipPlaylistSelection: boolean = false,
   ): Promise<string[]> {
     const initialGroupIds = await addUrlBatch(urls, fromShortcut, skipPlaylistSelection);
+    // A group that fails or is deleted while fetching does not stop the others.
+    const results = await Promise.allSettled(initialGroupIds.map(groupId => waitForGroupReady(groupId)));
     const readyGroupIds = [...new Set(
-      (await Promise.all(initialGroupIds.map(groupId => waitForGroupReady(groupId)))).flat(),
+      results.flatMap(result => (result.status === 'fulfilled' ? result.value : [])),
     )];
+    if (readyGroupIds.length === 0) return [];
 
     await notify(NotificationKind.QueueDownloading, { n: readyGroupIds.length.toString() }, fromShortcut);
     await Promise.all(
@@ -453,10 +445,7 @@ export const useMediaStore = defineStore('media', () => {
     const group_ids = groupStore.groupOrder
       .filter(gid => stateStore.getGroupState(gid) === MediaState.configure);
 
-    await Promise.all(group_ids.map((gid) => {
-      const opts = getDownloadOptions(gid);
-      return downloadGroup(gid, opts);
-    }));
+    await Promise.all(group_ids.map(gid => downloadGroup(gid, getDownloadOptions(gid))));
     await notify(NotificationKind.QueueDownloading, { n: group_ids.length.toString() }, fromShortcut);
   }
 
@@ -485,6 +474,7 @@ export const useMediaStore = defineStore('media', () => {
   }
 
   function deleteGroup(id: string) {
+    rejectPendingReadyGroup(id, 'Group deleted');
     const group = groupStore.findGroupById(id);
     for (const itemId of Object.keys(group.items)) {
       stateStore.removeState(itemId);

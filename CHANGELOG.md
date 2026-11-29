@@ -17,6 +17,19 @@ Releases are tagged `app-vYEAR.MONTH.N` and the version is kept equal in
 The number does not say whether a release breaks anything. Breaking changes are listed in
 this file under **Breaking changes**.
 
+## 2026.11.1
+
+### Changes
+
+- The clipboard is only read when watching it is turned on.
+- When several links are added at once, one that fails no longer stops the rest.
+- CSV imports add only the link from each row.
+- Typing text that is not a link shows a message and keeps what you typed.
+- File names with a closing parenthesis are no longer cut short.
+- Stopping a live recording no longer leaves a separate audio or video file behind.
+- Small fixes for notifications and screen readers.
+- Updated the libraries the app is built on.
+
 ## 2026.11.0
 
 ### Changes

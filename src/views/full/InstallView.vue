@@ -55,7 +55,6 @@ onMounted(async () => {
 const ensureBinaries = async () => {
   try {
     await binariesStore.ensure();
-    isInstalling.value = false;
     startCountdown();
   } catch (e) {
     installPartialFail.value = true;
@@ -66,11 +65,11 @@ const ensureBinaries = async () => {
 };
 
 const startCountdown = () => {
-  const ref = setInterval(() => {
-    waitTime.value = waitTime.value - 1;
+  const interval = setInterval(() => {
+    waitTime.value -= 1;
   }, 1000);
   setTimeout(() => {
-    clearInterval(ref);
+    clearInterval(interval);
     void router.push('/');
   }, 5000);
 };

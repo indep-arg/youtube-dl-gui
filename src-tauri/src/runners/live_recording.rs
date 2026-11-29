@@ -173,14 +173,24 @@ pub async fn save_recording(ffmpeg: &Path, destinations: &[PathBuf]) -> Result<P
   tokio::fs::rename(&temporary, &target)
     .await
     .map_err(|e| format!("Could not move the recording into place: {e}"))?;
-  for destination in destinations {
-    for file in leftovers(destination) {
-      if file != target {
-        let _ = tokio::fs::remove_file(file).await;
-      }
-    }
+  for file in files_to_remove(destinations, &inputs, &target) {
+    let _ = tokio::fs::remove_file(file).await;
   }
   Ok(target)
+}
+
+/// Files to delete after the merge: what yt-dlp left behind and every input
+/// that is not the saved file. A stream that already finished is its own
+/// destination, so `leftovers` alone does not include it.
+fn files_to_remove(destinations: &[PathBuf], inputs: &[PathBuf], target: &Path) -> Vec<PathBuf> {
+  let mut files: Vec<PathBuf> = destinations.iter().flat_map(|d| leftovers(d)).collect();
+  for input in inputs {
+    if !files.contains(input) {
+      files.push(input.clone());
+    }
+  }
+  files.retain(|file| file != target);
+  files
 }
 
 #[cfg(test)]
@@ -268,6 +278,24 @@ mod tests {
       recorded_file(&destination),
       Some(dir.join("News.f397.mp4.part"))
     );
+    std::fs::remove_dir_all(dir).unwrap();
+  }
+
+  #[test]
+  fn finished_streams_used_as_inputs_are_removed() {
+    let dir = temp_dir();
+    let video = dir.join("News.f397.mp4");
+    let audio = dir.join("News.f140.mp4");
+    std::fs::write(part_path(&video), b"x").unwrap();
+    std::fs::write(&audio, b"x").unwrap();
+    let target = dir.join("News.mp4");
+
+    let inputs = vec![part_path(&video), audio.clone()];
+    let removed = files_to_remove(&[video.clone(), audio.clone()], &inputs, &target);
+
+    assert!(removed.contains(&part_path(&video)));
+    assert!(removed.contains(&audio));
+    assert!(!removed.contains(&target));
     std::fs::remove_dir_all(dir).unwrap();
   }
 

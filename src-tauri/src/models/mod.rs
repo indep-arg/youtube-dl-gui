@@ -16,3 +16,11 @@ pub use progress::{
   ProgressEvent, ProgressStage,
 };
 pub use ytdlp::YtdlpInfo;
+
+/// The current Unix time in milliseconds, or 0 if the clock is before 1970.
+pub fn unix_millis() -> u128 {
+  std::time::SystemTime::now()
+    .duration_since(std::time::UNIX_EPOCH)
+    .map(|d| d.as_millis())
+    .unwrap_or(0)
+}

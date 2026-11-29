@@ -57,15 +57,10 @@ const preferencesDraft = ref<Preferences>(structuredClone<Preferences>(toRaw(pre
 
 const isSaving = ref(false);
 
-const hasSettingsChanges = computed(() => {
-  return JSON.stringify(settingsDraft.value) !== JSON.stringify(settingsStore.settings);
-});
-const hasPathPreferencesChanges = computed(() => {
-  return JSON.stringify(preferencesDraft.value.paths) !== JSON.stringify(preferencesStore.preferences.paths);
-});
-const hasChanges = computed(() => {
-  return hasSettingsChanges.value || hasPathPreferencesChanges.value;
-});
+const hasSettingsChanges = computed(() => JSON.stringify(settingsDraft.value) !== JSON.stringify(settingsStore.settings));
+const hasPathPreferencesChanges = computed(() =>
+  JSON.stringify(preferencesDraft.value.paths) !== JSON.stringify(preferencesStore.preferences.paths));
+const hasChanges = computed(() => hasSettingsChanges.value || hasPathPreferencesChanges.value);
 
 const recentValues = computed(() => ({
   downloadDir: preferencesStore.getRecentPaths('downloadDir'),

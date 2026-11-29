@@ -7,7 +7,7 @@ export interface StrongholdStatus {
   initError?: string;
 }
 
-export type StrongholdInitPayload = Omit<StrongholdStatus, 'initialized'>;
+export type StrongholdInitPayload = StrongholdStatus;
 
 const defaultStrongholdStatus: StrongholdStatus = {
   unlocked: false,
@@ -35,16 +35,15 @@ export const useStrongholdStore = defineStore('stronghold', () => {
 
   async function loadStatus(): Promise<StrongholdStatus> {
     const strongholdStatus: StrongholdInitPayload = await invoke('stronghold_status');
-    if (strongholdStatus.unlocked && !strongholdStatus.initError) {
-      status.value.unlocked = true;
-
-      availableKeys.value = await invoke('stronghold_keys');
-    } else if (!strongholdStatus.unlocked && !strongholdStatus.initError) {
+    if (strongholdStatus.initError) {
       status.value.unlocked = false;
-    } else {
-      status.value.unlocked = false;
-      status.value.initError = strongholdStatus.initError ?? 'Unknown error.';
+      status.value.initError = strongholdStatus.initError;
       throw new Error(`Failed to retrieve stronghold status: ${strongholdStatus.initError}`);
+    }
+
+    status.value.unlocked = strongholdStatus.unlocked;
+    if (strongholdStatus.unlocked) {
+      availableKeys.value = await invoke('stronghold_keys');
     }
     return status.value;
   }
@@ -70,11 +69,7 @@ export const useStrongholdStore = defineStore('stronghold', () => {
     const result = {} as StrongholdFields;
     for (const [field, path] of Object.entries(STRONGHOLD_KEYS)) {
       const raw = entries[path];
-      if (raw == null) {
-        result[field as keyof StrongholdFields] = null;
-      } else {
-        result[field as keyof StrongholdFields] = decoder.decode(new Uint8Array(raw));
-      }
+      result[field as keyof StrongholdFields] = raw == null ? null : decoder.decode(new Uint8Array(raw));
     }
 
     return result;

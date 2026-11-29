@@ -52,8 +52,7 @@ const modelValue = defineModel<string>({ required: true });
 const tabRefs = ref<HTMLButtonElement[]>([]);
 
 function focusTab(index: number) {
-  const el = tabRefs.value[index];
-  if (el) el.focus();
+  tabRefs.value[index]?.focus();
 }
 
 function onTabKey(e: KeyboardEvent, id: string) {

@@ -25,7 +25,6 @@ pub async fn updater_download(app: AppHandle, store: State<'_, Mutex<UpdateStore
       .ok_or_else(|| io::Error::other("no update available"))?
   };
   let app_for_progress = app.clone();
-  let app_for_error = app.clone();
 
   let mut received: usize = 0;
   let mut last_report: Option<Instant> = None;
@@ -62,7 +61,7 @@ pub async fn updater_download(app: AppHandle, store: State<'_, Mutex<UpdateStore
     }
     Err(e) => {
       tracing::info!("[updater] Update download failed: {e}");
-      let _ = app_for_error.emit("updater_error", e.to_string());
+      let _ = app.emit("updater_error", e.to_string());
       Err(e)
     }
   }

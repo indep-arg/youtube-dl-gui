@@ -17,31 +17,27 @@ pub async fn updater_check(
   store: State<'_, Mutex<UpdateStore>>,
   paths: State<'_, PathsManager>,
 ) -> UpdaterResult<UpdateCheck> {
-  let current = app.package_info().version.to_string();
+  let current_version = app.package_info().version.to_string();
+  let no_update = |current_version| UpdateCheck {
+    available: false,
+    current_version,
+    available_version: None,
+  };
   // Portable app does not auto-update, nor does the microsoft/snap store version.
   if paths.is_microsoft_store_app() || paths.is_portable_app() || paths.is_snap_app() {
-    return Ok(UpdateCheck {
-      available: false,
-      current_version: current,
-      available_version: None,
-    });
+    return Ok(no_update(current_version));
   }
-  match app.updater()?.check().await? {
-    Some(update) => {
-      tracing::info!("[updater] Update available: {}", update.version);
-      let mut s = store.lock().await;
-      s.bytes = None;
-      s.update = Some(update.clone());
-      Ok(UpdateCheck {
-        available: true,
-        current_version: current,
-        available_version: Some(update.version),
-      })
-    }
-    _ => Ok(UpdateCheck {
-      available: false,
-      current_version: current,
-      available_version: None,
-    }),
-  }
+  let Some(update) = app.updater()?.check().await? else {
+    return Ok(no_update(current_version));
+  };
+  tracing::info!("[updater] Update available: {}", update.version);
+  let available_version = update.version.clone();
+  let mut s = store.lock().await;
+  s.bytes = None;
+  s.update = Some(update);
+  Ok(UpdateCheck {
+    available: true,
+    current_version,
+    available_version: Some(available_version),
+  })
 }

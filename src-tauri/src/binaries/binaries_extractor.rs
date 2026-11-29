@@ -150,14 +150,13 @@ pub async fn extract_zip(
     let available = EntriesDisplay(files.iter().map(|(_, n)| n.clone()).collect());
 
     let chosen_index = if let Some(expect) = entry {
-      if let Some((idx, _)) = files.iter().find(|(_, n)| n == &expect) {
-        *idx
-      } else {
+      let Some((idx, _)) = files.iter().find(|(_, n)| *n == expect) else {
         return Err(ExtractError::EntryNotFound {
           wanted: expect,
           available,
         });
-      }
+      };
+      *idx
     } else if let Some((idx, _)) = files.iter().find(|(_, n)| zip_basename(n) == tool_name) {
       *idx
     } else if files.len() == 1 {
@@ -396,41 +395,13 @@ pub async fn extract_zip_bundle(
       std::io::copy(&mut e, &mut outfile)?;
     }
 
-    let extracted_root = detect_extracted_root(&temp_root)?;
-
-    let final_dir = {
-      let name = if let Some(name) = final_folder_name.clone() {
-        name
-      } else {
-        extracted_root.file_name().map_or_else(
-          || "bundle".to_string(),
-          |n| n.to_string_lossy().into_owned(),
-        )
-      };
-      out_parent.join(name)
-    };
-
-    atomic_dir_replace(&extracted_root, &final_dir)?;
-
-    let entry_abs_initial = final_dir.join(&entry_relative);
-    if !entry_abs_initial.exists() {
-      return Err(ExtractError::EntryNotFound {
-        wanted: entry_relative.to_string_lossy().into_owned(),
-        available: list_tree(&final_dir, 200),
-      });
-    }
-
-    let entry_abs = if let Some(new_name) = &rename_entry_to {
-      let target = entry_abs_initial
-        .parent()
-        .map_or_else(|| final_dir.join(new_name), |p| p.join(new_name));
-      std::fs::rename(&entry_abs_initial, &target)?;
-      target
-    } else {
-      entry_abs_initial
-    };
-
-    Ok((final_dir, entry_abs))
+    finish_bundle(
+      &temp_root,
+      &out_parent,
+      final_folder_name.as_deref(),
+      &entry_relative,
+      rename_entry_to.as_deref(),
+    )
   })
   .await?
 }
@@ -479,43 +450,58 @@ pub async fn extract_tar_bundle(
       }
     }
 
-    let extracted_root = detect_extracted_root(&temp_root)?;
-
-    let final_dir = {
-      let name = if let Some(name) = final_folder_name.clone() {
-        name
-      } else {
-        extracted_root.file_name().map_or_else(
-          || "bundle".to_string(),
-          |n| n.to_string_lossy().into_owned(),
-        )
-      };
-      out_parent.join(name)
-    };
-
-    atomic_dir_replace(&extracted_root, &final_dir)?;
-
-    let entry_abs_initial = final_dir.join(&entry_relative);
-    if !entry_abs_initial.exists() {
-      return Err(ExtractError::EntryNotFound {
-        wanted: entry_relative.to_string_lossy().into_owned(),
-        available: list_tree(&final_dir, 200),
-      });
-    }
-
-    let entry_abs = if let Some(new_name) = &rename_entry_to {
-      let target = entry_abs_initial
-        .parent()
-        .map_or_else(|| final_dir.join(new_name), |p| p.join(new_name));
-      std::fs::rename(&entry_abs_initial, &target)?;
-      target
-    } else {
-      entry_abs_initial
-    };
-
-    Ok((final_dir, entry_abs))
+    finish_bundle(
+      &temp_root,
+      &out_parent,
+      final_folder_name.as_deref(),
+      &entry_relative,
+      rename_entry_to.as_deref(),
+    )
   })
   .await?
+}
+
+/// Moves an extracted bundle to its final folder and finds (and optionally renames) its entry.
+/// Returns the final folder and the path of the entry.
+fn finish_bundle(
+  temp_root: &Path,
+  out_parent: &Path,
+  final_folder_name: Option<&str>,
+  entry_relative: &Path,
+  rename_entry_to: Option<&str>,
+) -> Result<(PathBuf, PathBuf), ExtractError> {
+  let extracted_root = detect_extracted_root(temp_root)?;
+
+  let final_name = match final_folder_name {
+    Some(name) => name.to_string(),
+    None => extracted_root.file_name().map_or_else(
+      || "bundle".to_string(),
+      |n| n.to_string_lossy().into_owned(),
+    ),
+  };
+  let final_dir = out_parent.join(final_name);
+
+  atomic_dir_replace(&extracted_root, &final_dir)?;
+
+  let entry_abs_initial = final_dir.join(entry_relative);
+  if !entry_abs_initial.exists() {
+    return Err(ExtractError::EntryNotFound {
+      wanted: entry_relative.to_string_lossy().into_owned(),
+      available: list_tree(&final_dir, 200),
+    });
+  }
+
+  let entry_abs = if let Some(new_name) = rename_entry_to {
+    let target = entry_abs_initial
+      .parent()
+      .map_or_else(|| final_dir.join(new_name), |p| p.join(new_name));
+    std::fs::rename(&entry_abs_initial, &target)?;
+    target
+  } else {
+    entry_abs_initial
+  };
+
+  Ok((final_dir, entry_abs))
 }
 
 fn detect_extracted_root(temp_root: &Path) -> Result<PathBuf, ExtractError> {
@@ -523,10 +509,9 @@ fn detect_extracted_root(temp_root: &Path) -> Result<PathBuf, ExtractError> {
   for e in std::fs::read_dir(temp_root)? {
     entries.push(e?.path());
   }
-  if entries.len() == 1 && entries[0].is_dir() {
-    Ok(entries[0].clone())
-  } else {
-    Ok(temp_root.to_path_buf())
+  match entries.as_slice() {
+    [only] if only.is_dir() => Ok(only.clone()),
+    _ => Ok(temp_root.to_path_buf()),
   }
 }
 

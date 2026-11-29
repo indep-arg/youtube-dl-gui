@@ -222,13 +222,10 @@ function toggleValue(value: string) {
   const option = getOption(value);
   if (props.disabled || option?.disabled) return;
 
-  const has = internalSelectedValues.value.includes(value);
-  if (has) {
+  if (isValueSelected(value)) {
     internalSelectedValues.value = internalSelectedValues.value.filter(v => v !== value);
-  } else {
-    if (!props.max || internalSelectedValues.value.length < props.max) {
-      internalSelectedValues.value = [...internalSelectedValues.value, value];
-    }
+  } else if (!props.max || internalSelectedValues.value.length < props.max) {
+    internalSelectedValues.value = [...internalSelectedValues.value, value];
   }
   emit('change', internalSelectedValues.value);
 }
@@ -262,11 +259,19 @@ function selectActiveOption(): void {
   if (option) toggleValue(option.value);
 }
 
+function canRemoveLastSelectedValue(): boolean {
+  return filterQuery.value.length === 0 && internalSelectedValues.value.length > 0;
+}
+
+function removeLastSelectedValue() {
+  internalSelectedValues.value = internalSelectedValues.value.slice(0, -1);
+  emit('change', internalSelectedValues.value);
+}
+
 function onBackspace(event: KeyboardEvent) {
-  if (filterQuery.value.length === 0 && internalSelectedValues.value.length > 0) {
+  if (canRemoveLastSelectedValue()) {
     event.preventDefault();
-    internalSelectedValues.value = internalSelectedValues.value.slice(0, -1);
-    emit('change', internalSelectedValues.value);
+    removeLastSelectedValue();
   }
 }
 
@@ -290,9 +295,6 @@ function handleComboboxKeydown(event: KeyboardEvent): void {
       moveActive(-1);
       break;
     case 'Enter':
-      event.preventDefault();
-      selectActiveOption();
-      break;
     case ' ':
       event.preventDefault();
       selectActiveOption();
@@ -315,8 +317,6 @@ function handleComboboxKeydown(event: KeyboardEvent): void {
     case 'Backspace':
       onBackspace(event);
       break;
-    default:
-      break;
   }
 }
 
@@ -332,9 +332,8 @@ function toggleOpen(): void {
 }
 
 function onDocumentClick(event: MouseEvent): void {
-  if (!rootElementRef.value) return;
-  if (!rootElementRef.value.contains(event.target as Node)) {
-    if (isOpen.value) isOpen.value = false;
+  if (rootElementRef.value && !rootElementRef.value.contains(event.target as Node)) {
+    isOpen.value = false;
   }
 }
 
@@ -350,9 +349,8 @@ function onRootKeydownCapture(event: KeyboardEvent): void {
   if (!isEditable) {
     event.preventDefault();
     focusTextInput();
-    if (filterQuery.value.length === 0 && internalSelectedValues.value.length > 0) {
-      internalSelectedValues.value = internalSelectedValues.value.slice(0, -1);
-      emit('change', internalSelectedValues.value);
+    if (canRemoveLastSelectedValue()) {
+      removeLastSelectedValue();
     }
   }
 }

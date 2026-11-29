@@ -80,7 +80,7 @@ watch([networkState, headersText], () => {
   const headers = parseHeaders(headersText.value);
   const globalNetwork = settingsStore.settings.network;
   const extractorArgs = networkState.value.extractorArgs.trim();
-  const globalExtractorArgs = settingsStore.settings.network.extractorArgs.trim();
+  const globalExtractorArgs = globalNetwork.extractorArgs.trim();
 
   const networkPayload = {
     enableProxy: networkState.value.enableProxy ?? false,
@@ -100,9 +100,7 @@ watch([networkState, headersText], () => {
   const hasAuth = headers.length > 0;
 
   const existing = optionsStore.getOverrides(props.groupId);
-  const next: DownloadOverrides = {
-    ...(existing ?? {}),
-  };
+  const next: DownloadOverrides = { ...existing };
   if (hasNetwork) next.network = networkPayload;
   else delete next.network;
 

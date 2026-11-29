@@ -149,7 +149,5 @@ const displayExample = computed<string | undefined>(() => {
   return base;
 });
 
-const fullExample = computed<string>(() => {
-  return preferencesStore.getPathExample(props.trackType);
-});
+const fullExample = computed(() => preferencesStore.getPathExample(props.trackType));
 </script>

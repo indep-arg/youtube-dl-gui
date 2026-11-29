@@ -56,17 +56,7 @@ const checkUpdates = async () => {
   }
 };
 
-try {
-  void checkTools();
-} catch (e) {
-  console.error(e);
-}
-
-try {
-  void strongholdStore.loadStatus();
-} catch (e) {
-  console.error(e);
-}
-
+void checkTools();
+void strongholdStore.loadStatus();
 void checkUpdates();
 </script>

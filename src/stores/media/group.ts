@@ -5,9 +5,17 @@ import { v4 as uuidv4 } from 'uuid';
 import { Group } from '../../tauri/types/group';
 import { MediaCodec, MediaFormat, MediaTrack } from '../../tauri/types/media';
 import { firstKey, omit } from '../../helpers/groups';
+import { codecId } from '../../helpers/formats';
 
-function codecId(codec: MediaCodec): string {
-  return typeof codec === 'string' ? codec : codec.id;
+function formatKey(format: MediaFormat): string {
+  return `${format.height}p${format.fps ?? ''}`;
+}
+
+function addUniqueCodecs(target: Map<string, MediaCodec>, codecs: MediaCodec[] | undefined) {
+  for (const codec of codecs ?? []) {
+    const key = codecId(codec).trim().toLowerCase();
+    if (key && !target.has(key)) target.set(key, codec);
+  }
 }
 
 // Entries without a URL of their own share the playlist URL and are told apart by their item.
@@ -119,11 +127,7 @@ export const useMediaGroupStore = defineStore('media-group', () => {
     return finalGroups;
   }
 
-  /**
-   * Finds the first-added item in a group, merges
-   * all audioCodecs + tracks + formats into it, dedupes by id,
-   * and copies merged meta back onto the group.
-   */
+  /** Merges the codecs, tracks and formats of all items into the first item and copies its metadata to the group. */
   function consolidateGroup(group: Group) {
     group.isCombined = true;
 
@@ -142,14 +146,8 @@ export const useMediaGroupStore = defineStore('media-group', () => {
         entry => entryKey(entry.videoUrl, entry.playlistItem) === entryKey(it.url, it.playlistItem),
       );
       if (entry) it.playlistIndex = entry.index;
-      for (const codec of it.audioCodecs ?? []) {
-        const key = codecId(codec).trim().toLowerCase();
-        if (key && !audioCodecMap.has(key)) audioCodecMap.set(key, codec);
-      }
-      for (const codec of it.videoCodecs ?? []) {
-        const key = codecId(codec).trim().toLowerCase();
-        if (key && !videoCodecMap.has(key)) videoCodecMap.set(key, codec);
-      }
+      addUniqueCodecs(audioCodecMap, it.audioCodecs);
+      addUniqueCodecs(videoCodecMap, it.videoCodecs);
     }
     leader.audioCodecs = [...audioCodecMap.values()];
     leader.videoCodecs = [...videoCodecMap.values()];
@@ -170,7 +168,7 @@ export const useMediaGroupStore = defineStore('media-group', () => {
     const formatMap = new Map<string, MediaFormat>();
     for (const it of items) {
       for (const f of it.formats ?? []) {
-        const key = `${f.height}p${f.fps ?? ''}`;
+        const key = formatKey(f);
         if (!formatMap.has(key)) formatMap.set(key, f);
       }
     }
@@ -188,7 +186,7 @@ export const useMediaGroupStore = defineStore('media-group', () => {
     for (const group of Object.values(groups.value)) {
       for (const item of Object.values(group.items)) {
         for (const format of item.formats ?? []) {
-          const key = `${format.height}p${format.fps ?? ''}`;
+          const key = formatKey(format);
           if (!formatMap.has(key)) formatMap.set(key, format);
         }
       }

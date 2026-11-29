@@ -65,31 +65,21 @@ const settings = defineModel<Settings>({ required: true });
 
 const { systemTheme } = useTheme();
 
-const languageOptions = () => {
-  const options: SelectOption[] = [];
-  for (const locale of Object.keys(availableLocales)) {
-    const language: SubtitleLanguageOption | undefined = languageOptionsLookup.get(locale);
-    if (language) {
-      if (language.nativeName && language.nativeName !== language.englishName) {
-        options.push({
-          label: `${language.englishName} - ${language.nativeName}`,
-          value: language.code,
-        });
-      } else {
-        options.push({ label: language.englishName, value: language.code });
-      }
-    }
-  }
-  options.sort((a, b) => a.label.localeCompare(b.label));
-  return options;
-};
+function languageLabel(language: SubtitleLanguageOption): string {
+  return language.nativeName && language.nativeName !== language.englishName
+    ? `${language.englishName} - ${language.nativeName}`
+    : language.englishName;
+}
+
+const languageOptions = (): SelectOption[] => Object.keys(availableLocales)
+  .map(locale => languageOptionsLookup.get(locale))
+  .filter((language): language is SubtitleLanguageOption => language !== undefined)
+  .map(language => ({ label: languageLabel(language), value: language.code }))
+  .sort((a, b) => a.label.localeCompare(b.label));
 
 const systemLocale = computed(() => {
   const defaultLocale = getDefaultLocale();
   const language = languageOptionsLookup.get(defaultLocale);
-  if (language) {
-    return language.nativeName;
-  }
-  return defaultLocale;
+  return language ? language.nativeName : defaultLocale;
 });
 </script>

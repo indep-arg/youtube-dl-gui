@@ -80,48 +80,32 @@ pub fn run() {
 
       init_tracing();
 
-      // setup runtime mode detection / path management
       let path_handle = PathsManager::new(handle);
       handle.manage(path_handle.clone());
 
-      // setup config management
-      let config_handle = ConfigHandle::init(handle)?;
-      let shared_config = Arc::new(config_handle);
-      handle.manage::<SharedConfig>(shared_config);
-
-      let preferences_handle = PreferencesHandle::init(handle)?;
-      let shared_preferences = Arc::new(preferences_handle);
-      handle.manage::<SharedPreferences>(shared_preferences);
-
-      let library_handle = LibraryHandle::init(handle)?;
-      handle.manage::<SharedLibrary>(Arc::new(library_handle));
+      handle.manage::<SharedConfig>(Arc::new(ConfigHandle::init(handle)?));
+      handle.manage::<SharedPreferences>(Arc::new(PreferencesHandle::init(handle)?));
+      handle.manage::<SharedLibrary>(Arc::new(LibraryHandle::init(handle)?));
 
       create_main_window(handle, &path_handle)?;
 
-      // setup i18n management
       handle.manage(I18nManager::new(handle));
 
-      // setup window management
       restore_main_window(handle);
       track_main_window(handle);
       setup_close_behaviour(handle);
 
-      // setup tray
       handle.manage(TrayState {
         tray: StdMutex::new(None),
       });
       create_tray(handle);
 
-      // setup autostart
       init_autostart(handle);
 
-      // manage update store
       handle.manage(Mutex::new(UpdateStore::default()));
 
-      // manage log store
       handle.manage(LogStoreState::new());
 
-      // setup dispatchers
       let cfg_snapshot = handle.state::<SharedConfig>().load();
       let max_concurrency = cfg_snapshot.performance.max_concurrency;
       let download_limiter = Arc::new(DynamicSemaphore::new(max_concurrency));
@@ -134,27 +118,20 @@ pub fn run() {
       let download_dispatcher = setup_download_dispatcher(handle, download_limiter);
       handle.manage(DownloadSender(download_dispatcher.sender()));
 
-      // setup binaries
       handle.manage(BinariesState::default());
       handle.manage(BinariesManager::new(handle));
 
-      // set up stronghold
-      let app_path = path_handle.app_dir();
-      let stronghold_path = app_path.join("vault.hold");
-
+      let stronghold_path = path_handle.app_dir().join("vault.hold");
       handle.manage(stronghold_state::StrongholdState::new(stronghold_path));
 
-      // async init stronghold
       #[cfg(not(all(target_os = "macos", debug_assertions)))]
       {
         let state_ref = handle.state::<stronghold_state::StrongholdState>();
         stronghold_state::init_on_startup(handle, &state_ref);
       }
 
-      // configure app menu
       setup_menu(handle);
 
-      // register shortcuts
       register_shortcuts(handle);
 
       Ok(())

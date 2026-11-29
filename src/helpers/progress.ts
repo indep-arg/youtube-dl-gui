@@ -6,5 +6,6 @@ export function computeGroupPercentage(p?: MediaGroupProgressPayload): number {
 }
 
 export function capitalizeFirstLetter(value?: string): string {
-  return (value ?? '').charAt(0).toUpperCase() + String(value).slice(1);
+  const text = value ?? '';
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

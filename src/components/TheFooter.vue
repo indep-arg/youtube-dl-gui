@@ -81,7 +81,6 @@
               :caret-disabled="!hasQueueActions"
               :mainTooltip="t('layout.footer.queue.empty')"
               :caretAriaLabel="t('layout.footer.queue.more')"
-              caretClass="px-2"
               @mainClick="clearGroups"
           >
             <template #main>

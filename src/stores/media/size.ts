@@ -10,7 +10,7 @@ import {
 } from '../../tauri/types/media';
 import { useMediaGroupStore } from './group.ts';
 
-export type Size = DownloadOptions & { size: number | null };
+type Size = DownloadOptions & { size: number | null };
 
 export const useMediaSizeStore = defineStore('media-size', () => {
   const sizes = ref<Record<string, Size[]>>({});

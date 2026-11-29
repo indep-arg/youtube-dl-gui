@@ -21,15 +21,13 @@ this file under **Breaking changes**.
 
 ### Changes
 
-- The clipboard is no longer read while watching it is turned off.
-- When several links are added and downloaded at once, a link that fails no longer stops the others.
-- Importing a CSV file no longer adds the next column to the link.
-- Typing text that is not a link now shows a message and keeps what you typed.
-- A problem while adding links from a file is no longer reported as a file that could not be read.
-- File names that fall back to a title with a closing parenthesis are no longer cut short.
-- Stopping a live recording no longer leaves the separate audio or video file next to the saved one.
-- Closing a notification no longer makes another one disappear.
-- Screen readers now say "Show" or "Hide" correctly on password fields.
+- The clipboard is only read when watching it is turned on.
+- When several links are added at once, one that fails no longer stops the rest.
+- CSV imports add only the link from each row.
+- Typing text that is not a link shows a message and keeps what you typed.
+- File names with a closing parenthesis are no longer cut short.
+- Stopping a live recording no longer leaves a separate audio or video file behind.
+- Small fixes for notifications and screen readers.
 - Updated the libraries the app is built on.
 
 ## 2026.11.0

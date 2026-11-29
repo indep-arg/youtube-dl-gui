@@ -19,7 +19,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = ["isolation"] }
 
 [dependencies]
-tauri = { version = "2.12.5", features = ["isolation", "image-png", "tray-icon"] }
+# Pinned to ~2.12 together with @tauri-apps/api and @tauri-apps/cli in package.json.
+# tauri 2.13 needs gtk 0.19, but tauri-plugin-dialog 2.8.4 still uses rfd 0.17 (gtk 0.18).
+# Unpin all three when a tauri-plugin-dialog release uses rfd 0.18.
+tauri = { version = "~2.12.5", features = ["isolation", "image-png", "tray-icon"] }
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-global-shortcut = "2.4.1"
 serde = { version = "1", features = ["derive"] }
@@ -58,7 +61,7 @@ shlex = "2.0.1"
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz", "optimization"] }
 
 [dev-dependencies]
-tauri = { version = "2.12.5", features = ["test"] }
+tauri = { version = "~2.12.5", features = ["test"] }
 # Only the tests write .tar.xz files.
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz", "encoder"] }
 

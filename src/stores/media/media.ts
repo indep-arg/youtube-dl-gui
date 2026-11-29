@@ -317,9 +317,12 @@ export const useMediaStore = defineStore('media', () => {
     skipPlaylistSelection: boolean = false,
   ): Promise<string[]> {
     const initialGroupIds = await addUrlBatch(urls, fromShortcut, skipPlaylistSelection);
+    // A group that fails or is deleted while fetching does not stop the others.
+    const results = await Promise.allSettled(initialGroupIds.map(groupId => waitForGroupReady(groupId)));
     const readyGroupIds = [...new Set(
-      (await Promise.all(initialGroupIds.map(groupId => waitForGroupReady(groupId)))).flat(),
+      results.flatMap(result => (result.status === 'fulfilled' ? result.value : [])),
     )];
+    if (readyGroupIds.length === 0) return [];
 
     await notify(NotificationKind.QueueDownloading, { n: readyGroupIds.length.toString() }, fromShortcut);
     await Promise.all(
@@ -471,6 +474,7 @@ export const useMediaStore = defineStore('media', () => {
   }
 
   function deleteGroup(id: string) {
+    rejectPendingReadyGroup(id, 'Group deleted');
     const group = groupStore.findGroupById(id);
     for (const itemId of Object.keys(group.items)) {
       stateStore.removeState(itemId);

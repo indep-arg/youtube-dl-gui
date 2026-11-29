@@ -4,7 +4,7 @@ Open Video Downloader is a desktop app that downloads videos, audio, subtitles a
 hundreds of sites, with a window instead of a command line. It runs on
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), so it works wherever yt-dlp does.
 
-This is the guide of the [indep-arg fork](../README.md#credits-and-fork-notice).
+This is the guide of the [indep-arg fork](../README.md#credits).
 
 ## Features
 
@@ -120,8 +120,8 @@ for example to move them to another computer.
 **Site presets** (in the Downloads tab) apply a download type and a folder to every link of a site,
 for example audio only for `music.youtube.com`. A preset also applies to the subdomains of its site.
 
-**Keep the queue between sessions** (App tab) adds the links that were still in the queue when the app
-was closed again when it starts.
+**Keep the queue between sessions** (App tab) restores, when the app starts, the links that were still
+in the queue when you closed it.
 
 Other screens in the menu: **Location** (folders and file name templates), **Subtitles**,
 **Authentication** and **Input filters**.

@@ -687,7 +687,7 @@
       },
       "restoreQueue": {
         "label": "Keep the queue between sessions:",
-        "hint": "When the app starts, add again the links that were in the queue when it was closed. Their details are loaded again."
+        "hint": "When the app starts, add back the links that were still in the queue when it closed, and load their details again."
       },
       "globalShortcuts": {
         "label": "啟用快速鍵:",
@@ -725,7 +725,7 @@
       },
       "liveFromStart": {
         "label": "Record live streams from the start:",
-        "hint": "For live streams that are still going on: download them from the beginning instead of from now. Some sites support it, like YouTube."
+        "hint": "Record live streams from the beginning instead of from now. Only some sites support it, such as YouTube. On streams that run all day, this can mean days of video."
       },
       "addMetadata": {
         "label": "加入標題與演出者資訊:",

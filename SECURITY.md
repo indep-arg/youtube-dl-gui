@@ -1,9 +1,8 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-Open Video Downloader currently provides security fixes only for supported `3.x` releases.
-Versions `1.x` and `2.x` are no longer supported with security updates.
+Security fixes are only released for `3.x`.
 
 | Version | Supported |
 | ------- | --------- |
@@ -13,7 +12,7 @@ Versions `1.x` and `2.x` are no longer supported with security updates.
 
 If you are unsure whether you are on a supported version, install the newest release from the [GitHub Releases page](https://github.com/indep-arg/youtube-dl-gui/releases) before reporting the issue.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
 Please do **not** open a public GitHub issue for suspected security vulnerabilities.
 
@@ -37,7 +36,7 @@ What to expect:
 
 ## Scope
 
-Security reports are especially helpful for issues involving:
+Reports are most useful for issues involving:
 
 - Remote code execution.
 - Command injection or unsafe process execution.

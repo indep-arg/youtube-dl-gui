@@ -20,8 +20,8 @@
 > with or endorsed by the original project. See [Credits](#credits).
 
 Open Video Downloader is a simple desktop app for Windows and Linux. Paste a link, pick what you want and
-download it. It works with YouTube and hundreds of other sites, and it uses
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) behind the scenes, so you never have to touch a terminal.
+download it. It works with YouTube and hundreds of other sites, using
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) behind the scenes.
 
 <p align="center">
   <img src="./ytdlgui_demo.gif" alt="Open Video Downloader adding and downloading a playlist" width="800">
@@ -38,19 +38,19 @@ download it. It works with YouTube and hundreds of other sites, and it uses
 - **Speed control.** Limit the speed and choose how many times a failed download is retried.
 - **Sites that need a login.** Use your browser cookies, a username and password, or a video password.
 - **Always up to date.** The app and its tools update themselves.
-- **Private.** No tracking, no accounts and no error reports. Only your downloads and update checks leave your computer. [More details](./docs/PRIVACY.md).
+- **Private.** The app has no tracking, accounts or error reports. Only your downloads and update checks leave your computer ([details](./docs/PRIVACY.md)).
 - **Light and dark theme.** It follows your system.
 
 ## What's different from the original
 
-This fork started from the original app and keeps going on its own:
+This fork started from the original app and is developed separately:
 
-- **New features:** record live streams, a history of your downloads, a queue that survives closing the app,
+- New features: live stream recording, a download history, a queue that survives closing the app,
   settings for each website, speed and retry limits, and settings you can export and import.
-- **Bug fixes:** ffmpeg no longer crashes on some Linux systems such as Fedora, and many layout problems
-  are gone, like the white strip on Linux, text cut off in longer languages and unreadable text in the light theme.
-- **Its own updates:** new versions and tools are published and signed from this repository.
-- **Fewer platforms:** only Windows and Linux. There are no macOS builds.
+- Bug fixes: ffmpeg no longer crashes on some Linux systems such as Fedora, and many layout problems
+  are fixed, like the white strip on Linux, text cut off in longer languages and unreadable text in the light theme.
+- Updates: new versions and tools are published and signed from this repository.
+- Platforms: only Windows and Linux. There are no macOS builds.
 
 Every change is listed in the [changelog](./CHANGELOG.md).
 

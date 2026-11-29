@@ -1,12 +1,15 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignore": [
-    "src-tauri/target/**",
+  "$schema": "./node_modules/knip/schema.json",
+  "ignoreFiles": [
     "src/tauri/types/diagnostics.ts"
   ],
   "ignoreUnresolved": [
     "/src/stores/media/group.ts",
     "/src/stores/media/state.ts"
+  ],
+  "ignoreBinaries": [
+    "wl-copy",
+    "wl-paste"
   ],
   "ignoreIssues": {
     "src/tauri/types/progress.ts": [

@@ -30,7 +30,8 @@
     "licenses:npm": "license-checker-rseidelsohn --production --json --out licenses/licenses-npm.json",
     "licenses:rust": "cargo about generate --manifest-path=src-tauri/Cargo.toml --output-file licenses/licenses-rust.txt src-tauri/about.hbs",
     "licenses:gen": "node scripts/licenses.ts",
-    "licenses": "npm run licenses:npm && npm run licenses:rust && npm run licenses:gen"
+    "licenses": "npm run licenses:npm && npm run licenses:rust && npm run licenses:gen",
+    "knip": "knip"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",
@@ -63,6 +64,7 @@
     "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.12.1",
     "jsdom": "^31.0.1",
+    "knip": "^6.49.0",
     "license-checker-rseidelsohn": "^5.0.1",
     "monocart-coverage-reports": "^3.2.1",
     "typescript": "^6.0.3",
@@ -75,6 +77,9 @@
   "overrides": {
     "vite-plugin-vue-devtools": {
       "vite-plugin-inspect": "^11.3.3"
+    },
+    "eslint-plugin-vue": {
+      "@stylistic/eslint-plugin": "$@stylistic/eslint-plugin"
     }
   }
 }

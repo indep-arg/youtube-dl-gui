@@ -21,7 +21,7 @@
           @click="reveal = !reveal"
       >
         <span class="sr-only">
-          {{ reveal ? t('components.base.secretInput.hide') : t('components.base.secretInput.hide') }} {{ label }}
+          {{ reveal ? t('components.base.secretInput.hide') : t('components.base.secretInput.show') }} {{ label }}
         </span>
         <eye-icon v-if="reveal" class="w-5 h-5"/>
         <eye-slash-icon v-else class="w-5 h-5"/>

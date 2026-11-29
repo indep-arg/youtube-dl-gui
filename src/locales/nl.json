@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "Tonen",
         "hide": "Verbergen",
         "clear": "{label} wissen"
       },

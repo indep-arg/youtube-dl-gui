@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "Anzeigen",
         "hide": "Ausblenden",
         "clear": "{label} löschen"
       },

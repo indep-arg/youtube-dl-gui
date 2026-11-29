@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "Vis",
         "hide": "Skjul",
         "clear": "Fjern {label}"
       },

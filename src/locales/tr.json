@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "Göster",
         "hide": "Gizle",
         "clear": "Temizle {label}"
       },

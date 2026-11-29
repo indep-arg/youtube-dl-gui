@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "표시",
         "hide": "숨기기",
         "clear": "{label} 지우기"
       },

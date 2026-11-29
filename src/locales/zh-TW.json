@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "顯示",
         "hide": "隱藏",
         "clear": "清除 {label}"
       },

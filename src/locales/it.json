@@ -1077,6 +1077,7 @@
         }
       },
       "secretInput": {
+        "show": "Mostra",
         "hide": "Nascondi",
         "clear": "Azzera {label}"
       },

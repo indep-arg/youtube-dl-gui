@@ -36,31 +36,27 @@ impl DynamicSemaphore {
     let old_max = self.max.swap(new_max, Ordering::SeqCst);
 
     if new_max > old_max {
+      // Releasing held permits first undoes an earlier shrink.
       let mut remaining = new_max - old_max;
-      let mut held = self.held.lock().await;
-      while remaining > 0 && !held.is_empty() {
-        held.pop();
-        remaining -= 1;
+      {
+        let mut held = self.held.lock().await;
+        let released = remaining.min(held.len());
+        let kept = held.len() - released;
+        held.truncate(kept);
+        remaining -= released;
       }
-      drop(held);
       if remaining > 0 {
         self.semaphore.add_permits(remaining);
       }
-      return;
-    }
-
-    if new_max < old_max {
-      let mut to_hold = old_max - new_max;
-      while to_hold > 0 {
+    } else {
+      for _ in new_max..old_max {
         let permit = self
           .semaphore
           .clone()
           .acquire_owned()
           .await
           .expect("Semaphore closed");
-        let mut held = self.held.lock().await;
-        held.push(permit);
-        to_hold -= 1;
+        self.held.lock().await.push(permit);
       }
     }
   }

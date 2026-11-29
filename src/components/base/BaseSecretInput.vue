@@ -7,7 +7,7 @@
     <div class="join w-full">
       <input
           :id="id"
-          :type="reveal ? 'text' : (password ? 'password' : 'text')"
+          :type="password && !reveal ? 'password' : 'text'"
           class="input join-item w-full"
           :value="displayValue"
           :disabled="disabled"
@@ -21,7 +21,7 @@
           @click="reveal = !reveal"
       >
         <span class="sr-only">
-          {{ reveal ? t('components.base.secretInput.hide') : t('components.base.secretInput.hide') }} {{ label }}
+          {{ reveal ? t('components.base.secretInput.hide') : t('components.base.secretInput.show') }} {{ label }}
         </span>
         <eye-icon v-if="reveal" class="w-5 h-5"/>
         <eye-slash-icon v-else class="w-5 h-5"/>

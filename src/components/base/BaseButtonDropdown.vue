@@ -97,15 +97,8 @@ const mainButtonClasses = computed(() => [
 ]);
 
 const caretButtonClasses = computed(() => {
-  if (props.disabled || props.caretDisabled) {
-    return [props.btnClass];
-  }
-
-  if (props.mainDisabled) {
-    return ['btn-soft'];
-  }
-
-  return [props.btnClass];
+  const isCaretEnabled = !props.disabled && !props.caretDisabled;
+  return isCaretEnabled && props.mainDisabled ? ['btn-soft'] : [props.btnClass];
 });
 
 const menuClasses = computed(() => [

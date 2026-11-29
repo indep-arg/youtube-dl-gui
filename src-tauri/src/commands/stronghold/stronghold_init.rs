@@ -11,10 +11,5 @@ pub async fn stronghold_init(
   if let Err(init_err) = stronghold_state::init(&app, &state) {
     *state.init_error.lock().unwrap() = Some(format!("Vault initialize failed: {init_err}"));
   }
-  let unlocked = state.inner.lock().unwrap().is_some();
-  let init_error = state.init_error.lock().unwrap().clone();
-  Ok(VaultStatus {
-    unlocked,
-    init_error,
-  })
+  Ok(VaultStatus::of(&state))
 }

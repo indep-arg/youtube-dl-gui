@@ -101,9 +101,10 @@ const linkifyLine = (line: string): string => {
 
 const hasLog = computed(() => groupLog.lines.value.length > 0);
 
+const groupDiagnostics = computed(() => diagnosticsStore.findDiagnosticsByGroupId(groupId.value));
+
 const errors = computed((): MediaDiagnostic[] => {
-  const diagnostics = diagnosticsStore.findDiagnosticsByGroupId(groupId.value);
-  const errorDiagnostics: MediaDiagnostic[] = diagnostics.filter(diagnostic => diagnostic.level === 'error');
+  const errorDiagnostics: MediaDiagnostic[] = groupDiagnostics.value.filter(diagnostic => diagnostic.level === 'error');
   const fatalDiagnostics: MediaDiagnostic[] = diagnosticsStore.findFatalsByGroupId(groupId.value).map(fatal => ({
     ...fatal,
     level: 'error',
@@ -119,15 +120,10 @@ const errors = computed((): MediaDiagnostic[] => {
   return [...fatalDiagnostics.filter(fatal => !covered(fatal)), ...errorDiagnostics];
 });
 
-const warnings = computed(() => {
-  const diagnostics = diagnosticsStore.findDiagnosticsByGroupId(groupId.value);
-  return diagnostics.filter(diagnostic => diagnostic.level === 'warning' && !isSkippedDiagnostic(diagnostic));
-});
+const warnings = computed(() =>
+  groupDiagnostics.value.filter(diagnostic => diagnostic.level === 'warning' && !isSkippedDiagnostic(diagnostic)));
 
-const skippedGroups = computed(() => {
-  const diagnostics = diagnosticsStore.findDiagnosticsByGroupId(groupId.value);
-  return groupSkippedDiagnostics(diagnostics);
-});
+const skippedGroups = computed(() => groupSkippedDiagnostics(groupDiagnostics.value));
 
 const skippedCount = computed(() => skippedGroups.value.reduce((sum, group) => sum + group.count, 0));
 

@@ -39,22 +39,9 @@ const localeAliases: Record<string, Locale> = {
 
 export function getDefaultLocale(): Locale {
   for (const code of detectBrowserLanguageCodes()) {
-    if (code in availableLocales) {
-      return code as Locale;
-    }
-
-    if (code in localeAliases) {
-      return localeAliases[code];
-    }
-
-    const baseCode = code.split('-')[0];
-
-    if (baseCode in availableLocales) {
-      return baseCode as Locale;
-    }
-
-    if (baseCode in localeAliases) {
-      return localeAliases[baseCode];
+    for (const candidate of [code, code.split('-')[0]]) {
+      if (candidate in availableLocales) return candidate as Locale;
+      if (candidate in localeAliases) return localeAliases[candidate];
     }
   }
 

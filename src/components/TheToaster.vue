@@ -20,15 +20,13 @@ import { ToastStyle, useToastStore } from '../stores/toast';
 
 const { toasts, removeToast } = useToastStore();
 
-const styleClass = (style: ToastStyle) => {
-  return {
-    'alert-success': style === 'success',
-    'alert-info': style === 'info',
-    'alert-error': style === 'error',
-    'alert-warning': style === 'warning',
-    '': style === 'subtle',
-  };
-};
+const styleClass = (style: ToastStyle) => ({
+  'alert-success': style === 'success',
+  'alert-info': style === 'info',
+  'alert-error': style === 'error',
+  'alert-warning': style === 'warning',
+  '': style === 'subtle',
+});
 </script>
 
 <style scoped>

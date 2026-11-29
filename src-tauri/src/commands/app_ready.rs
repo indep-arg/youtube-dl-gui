@@ -4,8 +4,7 @@ use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
 pub fn app_ready(app: AppHandle, cfg_handle: State<'_, SharedConfig>) {
-  let args: Vec<String> = args().collect();
-  let is_autostart = args.contains(&"--auto-start".to_string());
+  let is_autostart = args().any(|arg| arg == "--auto-start");
   let cfg = cfg_handle.load();
   if cfg.system.auto_start_minimised && is_autostart {
     return;

@@ -55,8 +55,6 @@ where
   {
     let (tx, mut rx) = mpsc::unbounded_channel::<DispatchRequest<Req>>();
     let tx_loop = tx.clone();
-    let sem = semaphore;
-    let app_main = app_handle;
     let make_entries = Arc::new(make_entries);
     let run_job = Arc::new(run_job);
 
@@ -95,10 +93,7 @@ where
         }
 
         queues.retain(|q| is_running(&q.run));
-
-        if !pending_requeue.is_empty() {
-          queues.append(&mut pending_requeue);
-        }
+        queues.append(&mut pending_requeue);
 
         // If no work, block until the next request.
         if queues.is_empty() {
@@ -109,25 +104,15 @@ where
           break;
         }
 
-        while !queues.is_empty() {
-          // Grab one permit
-          let permit = sem.clone().acquire_owned().await;
-
-          // Pop the next group and its next entry
-          let Some(mut group) = queues.pop_front() else {
-            drop(permit);
-            continue;
-          };
+        while let Some(mut group) = queues.pop_front() {
+          let permit = semaphore.clone().acquire_owned().await;
 
           // Skip groups whose run ended while waiting for the permit.
           if !is_running(&group.run) {
-            drop(permit);
             continue;
           }
 
-          // Grab the entry that is going to be run.
           let Some(entry) = group.entries.pop_front() else {
-            drop(permit);
             continue;
           };
 
@@ -137,10 +122,10 @@ where
             "Dispatcher: scheduling entry"
           );
 
-          // Dispatch the entry with the permit.
+          // The permit is released when the job ends.
           {
             let tx_job = tx_loop.clone();
-            let app2 = app_main.clone();
+            let app2 = app_handle.clone();
             let run_job = run_job.clone();
             let run = group.run.clone();
             let entry_group_id = group.group_id.clone();
@@ -158,7 +143,7 @@ where
             });
           }
 
-          // Requeue if more groups are left.
+          // Groups go back to the end of the queue so that groups take turns.
           if !group.entries.is_empty() {
             pending_requeue.push_back(group);
           }

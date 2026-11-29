@@ -1,5 +1,6 @@
-use crate::SharedPreferences;
+use crate::state::config_models::CloseBehavior;
 use crate::state::json_merge;
+use crate::{SharedConfig, SharedPreferences};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use tauri::{
 };
 use tokio::sync::Mutex;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowPreferencesPatch {
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -27,20 +28,6 @@ pub struct WindowPreferencesPatch {
   pub prev_y: Option<i32>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub maximized: Option<bool>,
-}
-
-impl WindowPreferencesPatch {
-  pub fn empty() -> Self {
-    Self {
-      width: None,
-      height: None,
-      x: None,
-      y: None,
-      prev_x: None,
-      prev_y: None,
-      maximized: None,
-    }
-  }
 }
 
 #[derive(Debug, Serialize)]
@@ -91,26 +78,10 @@ impl PatchDebouncer {
 
       let to_flush = {
         let mut g = inner.lock().await;
-        let v = std::mem::replace(&mut g.pending, Value::Object(Default::default()));
         g.task = None;
-        v
+        std::mem::replace(&mut g.pending, Value::Object(Default::default()))
       };
-
-      if to_flush.as_object().map(|o| o.is_empty()).unwrap_or(false) {
-        return;
-      }
-
-      let prefs = match app.try_state::<SharedPreferences>() {
-        Some(h) => h,
-        None => {
-          tracing::warn!("PreferencesHandle not available during debounced flush");
-          return;
-        }
-      };
-
-      if let Err(e) = prefs.apply_patch(&to_flush, &app) {
-        tracing::warn!("Failed to persist debounced window patch: {e}");
-      }
+      save_patch(&app, &to_flush, "debounced");
     }));
   }
 
@@ -122,40 +93,32 @@ impl PatchDebouncer {
       }
       std::mem::replace(&mut g.pending, Value::Object(Default::default()))
     };
+    save_patch(&self.app, &to_flush, "immediate");
+  }
+}
 
-    if to_flush.as_object().map(|o| o.is_empty()).unwrap_or(false) {
-      return;
-    }
-
-    let prefs = match self.app.try_state::<SharedPreferences>() {
-      Some(h) => h,
-      None => {
-        tracing::warn!("PreferencesHandle not available during immediate flush");
-        return;
-      }
-    };
-
-    if let Err(e) = prefs.apply_patch(&to_flush, &self.app) {
-      tracing::warn!("Failed to persist window patch (flush_now): {e}");
-    }
+fn save_patch(app: &AppHandle<Wry>, patch: &Value, flush: &str) {
+  if patch.as_object().is_some_and(|o| o.is_empty()) {
+    return;
+  }
+  let Some(prefs) = app.try_state::<SharedPreferences>() else {
+    tracing::warn!("PreferencesHandle not available during {flush} flush");
+    return;
+  };
+  if let Err(e) = prefs.apply_patch(patch, app) {
+    tracing::warn!("Failed to persist window patch ({flush} flush): {e}");
   }
 }
 
 pub fn restore_main_window(app: &AppHandle<Wry>) {
-  let prefs_handle = match app.try_state::<SharedPreferences>() {
-    Some(h) => h,
-    None => {
-      tracing::warn!("PreferencesHandle not available, skipping window restore");
-      return;
-    }
+  let Some(prefs_handle) = app.try_state::<SharedPreferences>() else {
+    tracing::warn!("PreferencesHandle not available, skipping window restore");
+    return;
   };
 
-  let window = match app.get_webview_window("main") {
-    Some(w) => w,
-    None => {
-      tracing::warn!("Main window not found, skipping window restore");
-      return;
-    }
+  let Some(window) = app.get_webview_window("main") else {
+    tracing::warn!("Main window not found, skipping window restore");
+    return;
   };
 
   let prefs = prefs_handle.load();
@@ -194,18 +157,13 @@ pub fn restore_main_window(app: &AppHandle<Wry>) {
 }
 
 pub fn track_main_window(app: &AppHandle<Wry>) {
-  let window = match app.get_webview_window("main") {
-    Some(w) => w,
-    None => {
-      tracing::warn!("Main window not found, skipping window tracking");
-      return;
-    }
+  let Some(window) = app.get_webview_window("main") else {
+    tracing::warn!("Main window not found, skipping window tracking");
+    return;
   };
 
-  let app_handle = app.clone();
   let window_for_events = window.clone();
-
-  let debouncer = PatchDebouncer::new(app_handle.clone(), Duration::from_millis(300));
+  let debouncer = PatchDebouncer::new(app.clone(), Duration::from_millis(300));
 
   window.on_window_event(move |event| {
     let debouncer = debouncer.clone();
@@ -216,21 +174,16 @@ pub fn track_main_window(app: &AppHandle<Wry>) {
           return;
         }
 
-        let patch = PreferencesPatch {
-          window: WindowPreferencesPatch {
+        push_patch(
+          debouncer,
+          WindowPreferencesPatch {
             x: Some(pos.x),
             y: Some(pos.y),
             prev_x: Some(pos.x),
             prev_y: Some(pos.y),
-            ..WindowPreferencesPatch::empty()
+            ..WindowPreferencesPatch::default()
           },
-        };
-
-        if let Ok(v) = serde_json::to_value(patch) {
-          tauri::async_runtime::spawn(async move {
-            debouncer.push(v).await;
-          });
-        }
+        );
       }
       WindowEvent::Resized(_) => {
         if window_for_events.is_maximized().unwrap_or(false) {
@@ -238,19 +191,14 @@ pub fn track_main_window(app: &AppHandle<Wry>) {
         }
 
         if let Ok(size) = window_for_events.inner_size() {
-          let patch = PreferencesPatch {
-            window: WindowPreferencesPatch {
+          push_patch(
+            debouncer,
+            WindowPreferencesPatch {
               width: Some(size.width),
               height: Some(size.height),
-              ..WindowPreferencesPatch::empty()
+              ..WindowPreferencesPatch::default()
             },
-          };
-
-          if let Ok(v) = serde_json::to_value(patch) {
-            tauri::async_runtime::spawn(async move {
-              debouncer.push(v).await;
-            });
-          }
+          );
         }
       }
       WindowEvent::CloseRequested { .. } => {
@@ -276,17 +224,21 @@ pub fn track_main_window(app: &AppHandle<Wry>) {
   });
 }
 
-pub fn setup_close_behaviour(app: &AppHandle<Wry>) {
-  let app_handle = app.clone();
+fn push_patch(debouncer: PatchDebouncer, window: WindowPreferencesPatch) {
+  if let Ok(v) = serde_json::to_value(PreferencesPatch { window }) {
+    tauri::async_runtime::spawn(async move {
+      debouncer.push(v).await;
+    });
+  }
+}
 
-  let window = match app_handle.get_webview_window("main") {
-    Some(w) => w,
-    None => {
-      tracing::warn!("Main window not found; cannot wire close behavior");
-      return;
-    }
+pub fn setup_close_behaviour(app: &AppHandle<Wry>) {
+  let Some(window) = app.get_webview_window("main") else {
+    tracing::warn!("Main window not found; cannot wire close behavior");
+    return;
   };
 
+  let app_handle = app.clone();
   let window_for_events = window.clone();
 
   window.on_window_event(move |event| {
@@ -294,31 +246,16 @@ pub fn setup_close_behaviour(app: &AppHandle<Wry>) {
       return;
     };
 
-    {
-      use crate::SharedConfig;
-      use crate::state::config_models::CloseBehavior;
+    let Some(cfg_handle) = app_handle.try_state::<SharedConfig>() else {
+      tracing::warn!("Config handle missing; allowing close");
+      return;
+    };
+    let cfg = cfg_handle.load();
 
-      let cfg_handle = match app_handle.try_state::<SharedConfig>() {
-        Some(h) => h,
-        None => {
-          tracing::warn!("Config handle missing; allowing close");
-          return;
-        }
-      };
-      let cfg = cfg_handle.load();
-
-      if !cfg.system.tray_enabled {
-        return;
-      }
-
-      match cfg.system.close_behavior {
-        CloseBehavior::Exit => {}
-        CloseBehavior::Hide => {
-          api.prevent_close();
-          if let Err(e) = window_for_events.hide() {
-            tracing::warn!("Failed to hide window on close: {e}");
-          }
-        }
+    if cfg.system.tray_enabled && matches!(cfg.system.close_behavior, CloseBehavior::Hide) {
+      api.prevent_close();
+      if let Err(e) = window_for_events.hide() {
+        tracing::warn!("Failed to hide window on close: {e}");
       }
     }
   });

@@ -177,27 +177,23 @@ async fn handle_fetch_entry(
     ..
   } = entry;
 
-  let result = match result {
-    Ok(v) => v,
-    Err(e) => {
-      tracing::warn!(
-        fetch_id = %id,
-        group_id = %group_id,
-        url = %url,
-        error = %e,
-        "run_ytdlp_info_fetch failed"
-      );
-
-      None
-    }
-  };
+  let result = result.unwrap_or_else(|e| {
+    tracing::warn!(
+      fetch_id = %id,
+      group_id = %group_id,
+      url = %url,
+      error = %e,
+      "run_ytdlp_info_fetch failed"
+    );
+    None
+  });
 
   match result {
     Some(ParsedMedia::Single(mut single)) => {
       single.playlist_item = playlist_item;
       if let Some(format) = format {
         let payload = MediaAddWithFormatPayload {
-          group_id: group_id.clone(),
+          group_id,
           total,
           item: single,
           format,
@@ -205,20 +201,20 @@ async fn handle_fetch_entry(
         let _ = app.emit("media_size", payload);
       } else {
         let payload = MediaAddPayload {
-          group_id: group_id.clone(),
+          group_id,
           total,
           item: single,
         };
         let _ = app.emit("media_add", payload);
       }
     }
-    Some(ParsedMedia::Playlist(pl)) if is_empty_playlist(&pl) => {
+    Some(ParsedMedia::Playlist(pl)) if pl.entries.is_empty() => {
       report_empty_playlist(&app, &group_id, &id);
     }
     Some(ParsedMedia::Playlist(pl)) => {
       if let Some(format) = format {
         let _ = tx.send(DispatchRequest::Pipeline(FetchRequest::SizePlaylist {
-          group_id: group_id.clone(),
+          group_id,
           playlist: pl,
           format,
         }));
@@ -231,14 +227,9 @@ async fn handle_fetch_entry(
         let _ = app.emit("media_add", payload);
       }
     }
-    None => {
-      // Do nothing if no parsed result is returned. The events have already been sent.
-    }
+    // The runner has already sent the events for a failed fetch.
+    None => {}
   }
-}
-
-fn is_empty_playlist(playlist: &ParsedPlaylist) -> bool {
-  playlist.entries.is_empty()
 }
 
 /// An empty playlist has nothing to choose from, so it is shown as an error
@@ -253,10 +244,7 @@ fn report_empty_playlist(app: &AppHandle, group_id: &str, id: &str) {
     component: None,
     message: MESSAGE.into(),
     raw: String::new(),
-    timestamp: std::time::SystemTime::now()
-      .duration_since(std::time::UNIX_EPOCH)
-      .map(|d| d.as_millis())
-      .unwrap_or(0),
+    timestamp: crate::models::unix_millis(),
   };
   let _ = app.emit("media_diagnostic", diagnostic);
   let fatal = MediaFatalPayload::with_exit(group_id.to_string(), id.to_string(), 1, MESSAGE.into());

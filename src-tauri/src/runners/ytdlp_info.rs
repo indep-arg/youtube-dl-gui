@@ -6,7 +6,6 @@ use crate::parsers::ytdlp_info::{parse_ytdlp_info, unwrap_selected_playlist_entr
 use crate::runners::ytdlp_runner::YtdlpRunner;
 use crate::scheduling::fetch_pipeline::FetchEntry;
 use crate::scheduling::group_state::RunReceiver;
-use std::borrow::Cow;
 use std::fmt;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -69,12 +68,7 @@ pub async fn run_ytdlp_info_fetch(
     Err(e) => {
       let _ = app.emit(
         "media_fatal",
-        MediaFatalPayload::internal(
-          group_id.clone(),
-          id.clone(),
-          format!("Invalid diagnostic rules: {e}"),
-          None,
-        ),
+        MediaFatalPayload::internal(group_id, id, format!("Invalid diagnostic rules: {e}"), None),
       );
       return Err(YtdlpInfoFetchError::InvalidDiagnosticRules(e.to_string()));
     }
@@ -103,12 +97,7 @@ pub async fn run_ytdlp_info_fetch(
     Err(e) => {
       let _ = app.emit(
         "media_fatal",
-        MediaFatalPayload::with_exit(
-          group_id.clone(),
-          id.clone(),
-          1,
-          format!("Failed to spawn yt-dlp: {e}"),
-        ),
+        MediaFatalPayload::with_exit(group_id, id, 1, format!("Failed to spawn yt-dlp: {e}")),
       );
       return Err(YtdlpInfoFetchError::RunnerFailed(e));
     }
@@ -117,61 +106,38 @@ pub async fn run_ytdlp_info_fetch(
   let stdout_text = String::from_utf8_lossy(&output.stdout);
   let stderr_text = String::from_utf8_lossy(&output.stderr);
 
-  let log_state = app.state::<LogStoreState>();
+  app
+    .state::<LogStoreState>()
+    .write()
+    .append_lines(app, &group_id, stderr_text.lines());
 
-  {
-    let mut lines: Vec<&str> = Vec::new();
-    if !stderr_text.is_empty() {
-      lines.extend(stderr_text.lines());
-    }
-    if !stdout_text.is_empty() {
-      lines.extend(stdout_text.lines());
-    }
-
-    {
-      let mut store = log_state.write();
-      store.append_lines(app, &group_id, stderr_text.lines());
-    }
-
-    let events = error_parser.parse_lines(lines);
-    for event in events {
-      let _ = app.emit(
-        "media_diagnostic",
-        MediaDiagnosticPayload::from_diagnostic_event(event),
-      );
-    }
+  let events = error_parser.parse_lines(stderr_text.lines().chain(stdout_text.lines()).collect());
+  let last_event_raw = events.last().map(|event| event.raw.clone());
+  for event in events {
+    let _ = app.emit(
+      "media_diagnostic",
+      MediaDiagnosticPayload::from_diagnostic_event(event),
+    );
   }
 
   let status_code: i32 = output.status.code().unwrap_or(1);
   if status_code != 0 {
-    let parsed_events =
-      error_parser.parse_lines(stderr_text.lines().chain(stdout_text.lines()).collect());
-
     // Truncate very large stderr payloads.
-    let stderr_snippet: Cow<str> = if stderr_text.len() > STDERR_SNIPPET_BYTES {
-      Cow::Owned(format!(
+    let stderr_snippet = if stderr_text.len() > STDERR_SNIPPET_BYTES {
+      format!(
         "{}… (truncated, {} bytes total)",
         truncate_to_char_boundary(&stderr_text, STDERR_SNIPPET_BYTES),
         stderr_text.len()
-      ))
+      )
     } else if stderr_text.is_empty() {
-      if let Some(last_event) = parsed_events.last() {
-        Cow::Owned(last_event.raw.clone())
-      } else {
-        Cow::Owned(format!("yt-dlp exited with code {status_code}"))
-      }
+      last_event_raw.unwrap_or_else(|| format!("yt-dlp exited with code {status_code}"))
     } else {
-      stderr_text.clone()
+      stderr_text.into_owned()
     };
 
     let _ = app.emit(
       "media_fatal",
-      MediaFatalPayload::with_exit(
-        group_id.clone(),
-        id.clone(),
-        status_code,
-        stderr_snippet.into_owned(),
-      ),
+      MediaFatalPayload::with_exit(group_id, id, status_code, stderr_snippet),
     );
     return Err(YtdlpInfoFetchError::NonZeroExit(status_code));
   }
@@ -185,8 +151,8 @@ pub async fn run_ytdlp_info_fetch(
       let _ = app.emit(
         "media_fatal",
         MediaFatalPayload::with_exit(
-          group_id.clone(),
-          id.clone(),
+          group_id,
+          id,
           1,
           format!("Failed to parse yt-dlp output: {e}"),
         ),

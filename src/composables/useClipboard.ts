@@ -45,7 +45,7 @@ export function useClipboard(options: UseClipboardOptions): UseClipboardResponse
     }
   }
 
-  if (options.doPolling) {
+  if (options.doPolling.value) {
     onMounted(start);
   }
 

@@ -111,16 +111,10 @@ const example = computed<string | undefined>(() => {
 });
 
 const displayExample = computed<string | undefined>(() => {
-  const base = example.value;
-  if (!base) {
-    preferencesStore.setPathExample(props.trackType, '');
-    return undefined;
-  }
-  preferencesStore.setPathExample(props.trackType, base);
+  const base = example.value || undefined;
+  preferencesStore.setPathExample(props.trackType, base ?? '');
   return base;
 });
 
-const fullExample = computed<string>(() => {
-  return preferencesStore.getPathExample(props.trackType);
-});
+const fullExample = computed(() => preferencesStore.getPathExample(props.trackType));
 </script>

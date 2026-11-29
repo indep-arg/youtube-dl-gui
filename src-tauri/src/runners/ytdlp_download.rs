@@ -6,7 +6,9 @@ use crate::models::{
   MediaProgressStage, ProgressEvent, ProgressStage,
 };
 use crate::parsers::ytdlp_error::{YtdlpErrorParser, shipped_matcher};
-use crate::parsers::ytdlp_progress::{YtdlpProgressParser, progress_category_for_track_type};
+use crate::parsers::ytdlp_progress::{
+  YtdlpProgressParser, parse_clock_to_secs, progress_category_for_track_type,
+};
 use crate::paths::PathsManager;
 use crate::runners::live_recording::{destination_from_line, save_recording, wait_until_written};
 use crate::runners::ytdlp_runner::{YtdlpChild, YtdlpCommandEvent, YtdlpRunner};
@@ -15,7 +17,7 @@ use crate::scheduling::group_state::{RunReceiver, RunState, is_running};
 use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 #[derive(Debug)]
@@ -137,8 +139,6 @@ pub async fn run_ytdlp_download(
           return stop_download(&app, &entry, &child, &mut rx, &destinations, state).await;
         }
 
-        let log_state = app.state::<LogStoreState>();
-
         match event {
           YtdlpCommandEvent::Stdout(line) => {
             let line_str = String::from_utf8_lossy(&line);
@@ -148,15 +148,11 @@ pub async fn run_ytdlp_download(
             {
               destinations.push(destination);
             }
-            store_log_line(&line_str, &entry, log_state, &app);
-            parse_progress_line(&line_str, &mut progress_parser, &app);
-            parse_error_line(&line_str, &error_parser, &app);
+            handle_output_line(&line_str, &entry, &mut progress_parser, &error_parser, &app);
           }
           YtdlpCommandEvent::Stderr(line) => {
             let line_str = String::from_utf8_lossy(&line);
-            store_log_line(&line_str, &entry, log_state, &app);
-            parse_progress_line(&line_str, &mut progress_parser, &app);
-            parse_error_line(&line_str, &error_parser, &app);
+            handle_output_line(&line_str, &entry, &mut progress_parser, &error_parser, &app);
           }
           YtdlpCommandEvent::Terminated(term) => {
             if term.code == Some(0) {
@@ -184,7 +180,7 @@ pub async fn run_ytdlp_download(
           }
           YtdlpCommandEvent::Error(err) => {
             let msg = format!("Download failed for group {}: {}", entry.group_id, err);
-            emit_internal_fatal(&app, &entry, msg.clone(), Some(err.clone()));
+            emit_internal_fatal(&app, &entry, msg, Some(err.clone()));
 
             return Err(YtdlpDownloadError::RunnerError(err));
           }
@@ -298,12 +294,20 @@ fn emit_internal_fatal(
   );
 }
 
-fn store_log_line(
+/// Logs a line of yt-dlp's output and sends the progress and diagnostics it contains.
+fn handle_output_line(
   line: &str,
   entry: &DownloadEntry,
-  log_state: State<LogStoreState>,
+  progress_parser: &mut YtdlpProgressParser,
+  error_parser: &YtdlpErrorParser,
   app: &AppHandle,
 ) {
+  store_log_line(line, entry, app);
+  parse_progress_line(line, progress_parser, app);
+  parse_error_line(line, error_parser, app);
+}
+
+fn store_log_line(line: &str, entry: &DownloadEntry, app: &AppHandle) {
   // Progress lines of yt-dlp and ffmpeg: a live recording prints one every
   // half second.
   let unnumbered = line.split_once(": ").map_or(line, |(number, rest)| {
@@ -320,8 +324,10 @@ fn store_log_line(
   {
     return;
   }
-  let mut store = log_state.write();
-  store.append_line(app, &entry.group_id, line);
+  app
+    .state::<LogStoreState>()
+    .write()
+    .append_line(app, &entry.group_id, line);
 }
 
 fn parse_progress_line(line: &str, progress_parser: &mut YtdlpProgressParser, app: &AppHandle) {
@@ -354,28 +360,7 @@ fn parse_error_line(line: &str, error_parser: &YtdlpErrorParser, app: &AppHandle
 }
 
 fn download_section_duration_secs(section: &DownloadSection) -> Option<f64> {
-  let start = parse_clock_secs(&section.start)?;
-  let end = parse_clock_secs(&section.end)?;
+  let start = parse_clock_to_secs(&section.start)?;
+  let end = parse_clock_to_secs(&section.end)?;
   (end > start).then_some(end - start)
-}
-
-fn parse_clock_secs(value: &str) -> Option<f64> {
-  let mut total = 0.0;
-  let parts = value.trim().split(':').collect::<Vec<_>>();
-  if parts.len() != 3 {
-    return None;
-  }
-
-  for (index, part) in parts.iter().enumerate() {
-    let component = part.trim().parse::<f64>().ok()?;
-    total += component
-      * match index {
-        0 => 3600.0,
-        1 => 60.0,
-        2 => 1.0,
-        _ => unreachable!(),
-      };
-  }
-
-  Some(total)
 }

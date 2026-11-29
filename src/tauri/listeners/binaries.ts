@@ -14,19 +14,13 @@ export function registerBinaryListeners() {
     binariesStore.processBinaryDownloadStart(event.payload);
   });
 
-  void listen<BinaryDownloadProgressPayload>(
-    'binary_download_progress',
-    (event) => {
-      binariesStore.processBinaryDownloadProgress(event.payload);
-    },
-  );
+  void listen<BinaryDownloadProgressPayload>('binary_download_progress', (event) => {
+    binariesStore.processBinaryDownloadProgress(event.payload);
+  });
 
-  void listen<BinaryDownloadCompletePayload>(
-    'binary_download_complete',
-    (event) => {
-      binariesStore.processBinaryDownloadComplete(event.payload);
-    },
-  );
+  void listen<BinaryDownloadCompletePayload>('binary_download_complete', (event) => {
+    binariesStore.processBinaryDownloadComplete(event.payload);
+  });
 
   void listen<BinaryDownloadErrorPayload>('binary_download_error', (event) => {
     binariesStore.processBinaryDownloadError(event.payload);

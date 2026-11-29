@@ -106,10 +106,9 @@ const settings = defineModel<Settings>({ required: true });
 const splitIntervals = [50, 100, 150, 200];
 
 // The limit is stored in KiB/s; the field shows it in KB/s or MB/s.
+const initialRateLimitKib = settings.value.performance.rateLimitKib ?? 0;
 const rateLimitUnit = ref<'kb' | 'mb'>(
-  (settings.value.performance.rateLimitKib ?? 0) >= 1024 && (settings.value.performance.rateLimitKib ?? 0) % 1024 === 0
-    ? 'mb'
-    : 'kb',
+  initialRateLimitKib >= 1024 && initialRateLimitKib % 1024 === 0 ? 'mb' : 'kb',
 );
 const unitFactor = computed(() => (rateLimitUnit.value === 'mb' ? 1024 : 1));
 const rateLimitValue = computed<number | ''>({
@@ -118,8 +117,9 @@ const rateLimitValue = computed<number | ''>({
     return kib ? kib / unitFactor.value : '';
   },
   set: (value) => {
-    const kib = typeof value === 'number' && value > 0 ? Math.round(value * unitFactor.value) : null;
-    settings.value.performance.rateLimitKib = kib;
+    settings.value.performance.rateLimitKib = typeof value === 'number' && value > 0
+      ? Math.round(value * unitFactor.value)
+      : null;
   },
 });
 

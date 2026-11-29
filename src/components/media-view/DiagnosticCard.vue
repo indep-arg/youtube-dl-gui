@@ -17,7 +17,7 @@
         {{ diagnostic.component }}
       </span>
       <span
-          v-if="relatedFatal && diagnostic.level ===  'error'"
+          v-if="relatedFatal && diagnostic.level === 'error'"
           class="badge badge-soft badge-error"
       >
         <exclamation-circle-icon class="w-5 h-5"/>
@@ -50,12 +50,10 @@ const { diagnostic } = defineProps({
   },
 });
 
-const diagnosticBadgeClass = computed(() => {
-  return {
-    'badge-warning': diagnostic.level === 'warning',
-    'badge-error': diagnostic.level === 'error',
-  };
-});
+const diagnosticBadgeClass = computed(() => ({
+  'badge-warning': diagnostic.level === 'warning',
+  'badge-error': diagnostic.level === 'error',
+}));
 
 const hasDetails = computed(() => diagnostic.raw != '');
 

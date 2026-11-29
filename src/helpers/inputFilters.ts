@@ -102,12 +102,14 @@ export function applyDatePreset(
   }
 }
 
+function normalizeSizeUnit(unit: InputFilterSizeUnit | null | undefined): InputFilterSizeUnit {
+  return unit && INPUT_FILTER_SIZE_UNITS.includes(unit) ? unit : DEFAULT_INPUT_FILTER_SIZE_UNIT;
+}
+
 function cloneSizeFilter(value: InputFilterSizeFilter | undefined): InputFilterSizeFilter {
   return {
     value: value?.value ?? null,
-    unit: INPUT_FILTER_SIZE_UNITS.includes(value?.unit as InputFilterSizeUnit)
-      ? value?.unit ?? DEFAULT_INPUT_FILTER_SIZE_UNIT
-      : DEFAULT_INPUT_FILTER_SIZE_UNIT,
+    unit: normalizeSizeUnit(value?.unit),
   };
 }
 
@@ -119,14 +121,9 @@ function cloneDateFilter(value: InputFilterDateFilter | undefined): InputFilterD
 }
 
 function normalizeSizeFilter(value: InputFilterSizeFilter | undefined): InputFilterSizeFilter {
-  const normalizedValue = normalizePositiveNumber(value?.value ?? null);
-  const normalizedUnit = INPUT_FILTER_SIZE_UNITS.includes(value?.unit as InputFilterSizeUnit)
-    ? value?.unit ?? DEFAULT_INPUT_FILTER_SIZE_UNIT
-    : DEFAULT_INPUT_FILTER_SIZE_UNIT;
-
   return {
-    value: normalizedValue,
-    unit: normalizedUnit,
+    value: normalizePositiveNumber(value?.value ?? null),
+    unit: normalizeSizeUnit(value?.unit),
   };
 }
 
@@ -182,8 +179,7 @@ function normalizeDateInput(value: string | null): string | null {
 }
 
 function formatNumber(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  return Number.isInteger(rounded) ? `${rounded}` : `${rounded}`.replace(/\.?0+$/, '');
+  return `${Math.round(value * 100) / 100}`;
 }
 
 function sizeUnitSuffix(unit: InputFilterSizeUnit): string {

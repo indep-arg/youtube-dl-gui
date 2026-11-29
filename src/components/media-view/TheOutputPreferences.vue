@@ -141,11 +141,7 @@ const settingsStore = useSettingsStore();
 const optionsStore = useMediaOptionsStore();
 const groupStore = useMediaGroupStore();
 
-const outputState = ref<OutputSettings>({
-  ...settingsStore.settings.output,
-  video: { ...settingsStore.settings.output.video },
-  audio: { ...settingsStore.settings.output.audio },
-});
+const outputState = ref<OutputSettings>(createOutputState(settingsStore.settings.output));
 const currentSelection = ref<PartialDownloadSelection>();
 
 const durationSeconds = computed<number | undefined>(() => {
@@ -257,7 +253,7 @@ watch(
 
 watch([() => props.groupId, outputOverride], () => {
   const existing = optionsStore.getOverrides(props.groupId);
-  const next: DownloadOverrides = { ...(existing ?? {}) };
+  const next: DownloadOverrides = { ...existing };
 
   if (outputOverride.value) next.output = outputOverride.value;
   else delete next.output;

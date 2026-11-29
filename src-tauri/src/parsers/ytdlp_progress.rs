@@ -76,11 +76,7 @@ impl YtdlpProgressParser {
     if let Some(progress) = ffmpeg_progress {
       if self.current_stage == ProgressStage::Initializing {
         self.current_stage = ProgressStage::Downloading;
-        evts.push(ProgressEvent::StageChange(MediaProgressStage {
-          id: self.id.clone(),
-          group_id: self.group_id.clone(),
-          stage: self.current_stage.clone(),
-        }));
+        evts.push(self.stage_event(self.current_stage.clone()));
       }
       evts.push(progress);
       return evts;
@@ -103,47 +99,36 @@ impl YtdlpProgressParser {
     evts
   }
 
-  fn try_merger_destination(&self, line: &str) -> Option<ProgressEvent> {
-    const PREFIX: &str = "[Merger] Merging formats into";
-    if let Some(rest) = line.strip_prefix(PREFIX) {
-      let destination = rest.trim().trim_matches('"').to_string();
+  fn stage_event(&self, stage: ProgressStage) -> ProgressEvent {
+    ProgressEvent::StageChange(MediaProgressStage {
+      id: self.id.clone(),
+      group_id: self.group_id.clone(),
+      stage,
+    })
+  }
 
-      return Some(ProgressEvent::Destination(MediaDestination {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        is_merged: true,
-        destination: MediaDestinationPath {
-          confidence: 80,
-          path: destination,
-        },
-      }));
-    }
-    None
+  fn destination_event(&self, path: String, confidence: u32, is_merged: bool) -> ProgressEvent {
+    ProgressEvent::Destination(MediaDestination {
+      id: self.id.clone(),
+      group_id: self.group_id.clone(),
+      destination: MediaDestinationPath { confidence, path },
+      is_merged,
+    })
+  }
+
+  fn try_merger_destination(&self, line: &str) -> Option<ProgressEvent> {
+    let rest = line.strip_prefix("[Merger] Merging formats into")?;
+    let destination = rest.trim().trim_matches('"').to_string();
+    Some(self.destination_event(destination, 80, true))
   }
 
   fn try_destination(&self, line: &str) -> Option<ProgressEvent> {
     if let Some(path) = Self::extract_already_downloaded_path(line) {
-      return Some(ProgressEvent::Destination(MediaDestination {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        destination: MediaDestinationPath {
-          confidence: 65,
-          path,
-        },
-        is_merged: false,
-      }));
+      return Some(self.destination_event(path, 65, false));
     }
 
     if let Some(path) = Self::extract_remuxer_already_path(line) {
-      return Some(ProgressEvent::Destination(MediaDestination {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        destination: MediaDestinationPath {
-          confidence: 90,
-          path,
-        },
-        is_merged: false,
-      }));
+      return Some(self.destination_event(path, 90, false));
     }
 
     let (_, rest) = line.split_once("Destination:")?;
@@ -163,26 +148,14 @@ impl YtdlpProgressParser {
       _ => 50,
     };
 
-    Some(ProgressEvent::Destination(MediaDestination {
-      id: self.id.clone(),
-      group_id: self.group_id.clone(),
-      destination: MediaDestinationPath {
-        confidence,
-        path: full_path,
-      },
-      is_merged: false,
-    }))
+    Some(self.destination_event(full_path, confidence, false))
   }
 
   fn extract_already_downloaded_path(line: &str) -> Option<String> {
     let rest = line.strip_prefix("[download] ")?;
     let (path, _) = rest.split_once(" has already been downloaded")?;
     let trimmed = path.trim();
-    if trimmed.is_empty() {
-      None
-    } else {
-      Some(trimmed.to_string())
-    }
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
   }
 
   fn extract_remuxer_already_path(line: &str) -> Option<String> {
@@ -191,11 +164,7 @@ impl YtdlpProgressParser {
     let after_start = &rest[start + 1..];
     let end = after_start.find('"')?;
     let trimmed = after_start[..end].trim();
-    if trimmed.is_empty() {
-      None
-    } else {
-      Some(trimmed.to_string())
-    }
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
   }
 
   fn try_download_stage(&mut self, line: &str) -> Option<ProgressEvent> {
@@ -223,26 +192,14 @@ impl YtdlpProgressParser {
       }
       if self.current_stage != ProgressStage::Downloading {
         self.current_stage = ProgressStage::Downloading;
-        return Some(ProgressEvent::StageChange(MediaProgressStage {
-          id: self.id.clone(),
-          group_id: self.group_id.clone(),
-          stage: self.current_stage.clone(),
-        }));
+        return Some(self.stage_event(self.current_stage.clone()));
       }
     }
     None
   }
 
   pub fn try_progress_update(&mut self, line: &str) -> Option<ProgressEvent> {
-    fn parse_opt_u64(s: &str) -> Option<u64> {
-      let t = s.trim();
-      if t.is_empty() || t.eq_ignore_ascii_case("na") {
-        None
-      } else {
-        t.parse().ok()
-      }
-    }
-    fn parse_opt_f64(s: &str) -> Option<f64> {
+    fn parse_opt<T: std::str::FromStr>(s: &str) -> Option<T> {
       let t = s.trim();
       if t.is_empty() || t.eq_ignore_ascii_case("na") {
         None
@@ -251,16 +208,7 @@ impl YtdlpProgressParser {
       }
     }
     fn parse_opt_pct(s: &str) -> Option<f64> {
-      let t = s.trim().trim_end_matches('%').trim();
-      if t.is_empty() || t.eq_ignore_ascii_case("na") {
-        None
-      } else {
-        t.parse::<f64>().ok()
-      }
-    }
-
-    fn get_or_empty<'a>(parts: &[&'a str], i: usize) -> &'a str {
-      if i < parts.len() { parts[i] } else { "" }
+      parse_opt(s.trim().trim_end_matches('%'))
     }
 
     const fn clamp01pct(p: f64) -> f64 {
@@ -275,20 +223,18 @@ impl YtdlpProgressParser {
     let raw = line.strip_prefix("RAW|")?;
 
     // Expect 9 fields from a progress line, fewer is okay.
-    let mut parts: Vec<&str> = raw.split('|').collect();
-    while parts.len() < 9 {
-      parts.push("");
-    }
+    let parts: Vec<&str> = raw.split('|').collect();
+    let field = |i: usize| parts.get(i).copied().unwrap_or("");
 
-    let pct_num = parse_opt_pct(get_or_empty(&parts, 0)); // progress.percent
-    let pct_str = parse_opt_pct(get_or_empty(&parts, 1)); // progress._percent_str
-    let speed_bps = parse_opt_f64(get_or_empty(&parts, 2)); // progress.speed (bytes/sec)
-    let eta_secs = parse_opt_u64(get_or_empty(&parts, 3)); // progress.eta (seconds)
-    let dl = parse_opt_u64(get_or_empty(&parts, 4)); // downloaded_bytes
-    let total = parse_opt_u64(get_or_empty(&parts, 5)); // total_bytes
-    let estimate = parse_opt_u64(get_or_empty(&parts, 6)); // total_bytes_estimate
-    let frag_i = parse_opt_u64(get_or_empty(&parts, 7)); // fragment_index
-    let frag_n = parse_opt_u64(get_or_empty(&parts, 8)); // fragment_count
+    let pct_num = parse_opt_pct(field(0)); // progress.percent
+    let pct_str = parse_opt_pct(field(1)); // progress._percent_str
+    let speed_bps: Option<f64> = parse_opt(field(2)); // progress.speed (bytes/sec)
+    let eta_secs: Option<u64> = parse_opt(field(3)); // progress.eta (seconds)
+    let dl: Option<u64> = parse_opt(field(4)); // downloaded_bytes
+    let total: Option<u64> = parse_opt(field(5)); // total_bytes
+    let estimate: Option<u64> = parse_opt(field(6)); // total_bytes_estimate
+    let frag_i: Option<u64> = parse_opt(field(7)); // fragment_index
+    let frag_n: Option<u64> = parse_opt(field(8)); // fragment_count
 
     if self.is_live {
       // A live stream has no total: the percentage is always 0 and the fragment
@@ -420,21 +366,13 @@ impl YtdlpProgressParser {
       return None;
     }
     self.current_stage = ProgressStage::Waiting;
-    Some(ProgressEvent::StageChange(MediaProgressStage {
-      id: self.id.clone(),
-      group_id: self.group_id.clone(),
-      stage: ProgressStage::Waiting,
-    }))
+    Some(self.stage_event(ProgressStage::Waiting))
   }
 
   fn try_merging_stage(&mut self, line: &str) -> Option<ProgressEvent> {
     if line.starts_with("[Merger]") && self.current_stage != ProgressStage::Merging {
       self.current_stage = ProgressStage::Merging;
-      return Some(ProgressEvent::StageChange(MediaProgressStage {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        stage: self.current_stage.clone(),
-      }));
+      return Some(self.stage_event(self.current_stage.clone()));
     }
     None
   }
@@ -450,11 +388,7 @@ impl YtdlpProgressParser {
 
     if self.current_stage != stage {
       self.current_stage = stage.clone();
-      return Some(ProgressEvent::StageChange(MediaProgressStage {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        stage,
-      }));
+      return Some(self.stage_event(stage));
     }
 
     None
@@ -462,17 +396,10 @@ impl YtdlpProgressParser {
 
   fn try_finalizing_stage(&mut self, line: &str) -> Option<ProgressEvent> {
     let triggers = ["[ffmpeg]", "[Fixup]", "Deleting original file"];
-    if triggers
-      .iter()
-      .any(|p| line.starts_with(p) || line.contains(p))
-      && self.current_stage != ProgressStage::Finalizing
+    if triggers.iter().any(|p| line.contains(p)) && self.current_stage != ProgressStage::Finalizing
     {
       self.current_stage = ProgressStage::Finalizing;
-      return Some(ProgressEvent::StageChange(MediaProgressStage {
-        id: self.id.clone(),
-        group_id: self.group_id.clone(),
-        stage: self.current_stage.clone(),
-      }));
+      return Some(self.stage_event(self.current_stage.clone()));
     }
     None
   }
@@ -559,25 +486,14 @@ fn extract_token_value<'a>(line: &'a str, token: &str) -> Option<&'a str> {
   if value.is_empty() { None } else { Some(value) }
 }
 
-fn parse_clock_to_secs(value: &str) -> Option<f64> {
-  let mut total = 0.0;
+/// `HH:MM:SS.ss` in seconds.
+pub(crate) fn parse_clock_to_secs(value: &str) -> Option<f64> {
   let parts = value.trim().split(':').collect::<Vec<_>>();
-  if parts.len() != 3 {
+  let [hours, minutes, seconds] = parts.as_slice() else {
     return None;
-  }
-
-  for (index, part) in parts.iter().enumerate() {
-    let component = part.trim().parse::<f64>().ok()?;
-    total += component
-      * match index {
-        0 => 3600.0,
-        1 => 60.0,
-        2 => 1.0,
-        _ => unreachable!(),
-      };
-  }
-
-  Some(total)
+  };
+  let parse = |part: &str| part.trim().parse::<f64>().ok();
+  Some(parse(hours)? * 3600.0 + parse(minutes)? * 60.0 + parse(seconds)?)
 }
 
 #[cfg(test)]

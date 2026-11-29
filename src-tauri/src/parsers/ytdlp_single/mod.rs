@@ -10,10 +10,11 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
+use crate::models::ytdlp::YtdlpSubtitle;
 use crate::models::{ParsedMedia, ParsedSingleVideo, SubtitleInventory, YtdlpInfo};
 use chapters::process_chapters;
 use formats::{ProcessedFormats, process_formats};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use tracks::auto_track;
 
 pub(crate) use common::i64_to_u64;
@@ -87,8 +88,8 @@ pub fn parse_single(info: YtdlpInfo, id: String) -> ParsedMedia {
 }
 
 fn parse_subtitle_inventory(
-  manual: Option<&HashMap<String, Vec<crate::models::ytdlp::YtdlpSubtitle>>>,
-  automatic: Option<&HashMap<String, Vec<crate::models::ytdlp::YtdlpSubtitle>>>,
+  manual: Option<&HashMap<String, Vec<YtdlpSubtitle>>>,
+  automatic: Option<&HashMap<String, Vec<YtdlpSubtitle>>>,
 ) -> SubtitleInventory {
   SubtitleInventory {
     manual_languages: collect_subtitle_languages(manual),
@@ -97,13 +98,12 @@ fn parse_subtitle_inventory(
 }
 
 fn collect_subtitle_languages(
-  subtitles: Option<&HashMap<String, Vec<crate::models::ytdlp::YtdlpSubtitle>>>,
+  subtitles: Option<&HashMap<String, Vec<YtdlpSubtitle>>>,
 ) -> Vec<String> {
   let Some(subtitles) = subtitles else {
     return Vec::new();
   };
 
-  let mut seen = HashSet::new();
   let mut languages = Vec::new();
 
   for (language, tracks) in subtitles {
@@ -117,12 +117,11 @@ fn collect_subtitle_languages(
     {
       continue;
     }
-    if seen.insert(normalized.clone()) {
-      languages.push(normalized);
-    }
+    languages.push(normalized);
   }
 
   languages.sort();
+  languages.dedup();
   languages
 }
 

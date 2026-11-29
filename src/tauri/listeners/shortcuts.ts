@@ -11,24 +11,17 @@ export function registerShortcutListeners() {
     switch (event.payload.action) {
       case 'media_add': {
         const url = await readText();
-        if (!isValidUrl(url)) {
-          return;
-        }
-        await mediaStore.dispatchMediaInfoFetch(url, true);
+        if (isValidUrl(url)) await mediaStore.dispatchMediaInfoFetch(url, true);
         break;
       }
       case 'media_add_and_download': {
         const url = await readText();
-        if (!isValidUrl(url)) {
-          return;
-        }
-        await mediaStore.addAndDownload(url, true);
+        if (isValidUrl(url)) await mediaStore.addAndDownload(url, true);
         break;
       }
-      case 'download_all': {
+      case 'download_all':
         await mediaStore.downloadAllGroups(true);
         break;
-      }
       default: {
         console.warn(`Unknown shortcut action: ${event.payload.action}`);
       }

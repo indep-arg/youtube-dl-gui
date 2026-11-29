@@ -10,7 +10,7 @@ impl LogStoreState {
 
   pub fn new() -> Self {
     Self {
-      inner: RwLock::new(LogStore::new(LogStoreState::MAX_LOG_BYTES)),
+      inner: RwLock::new(LogStore::new(Self::MAX_LOG_BYTES)),
     }
   }
 

@@ -50,7 +50,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, PropType, ref, watch } from 'vue';
+import { computed, PropType } from 'vue';
 import { useMediaProgressStore } from '../../../stores/media/progress';
 import BaseProgress from '../../base/BaseProgress.vue';
 import { capitalizeFirstLetter } from '../../../helpers/progress';
@@ -80,10 +80,7 @@ const isIndeterminate = computed(() => {
 
 const statusLocalization: Record<string, string> = i18n.tm('media.steps.download.status');
 const indeterminateDisplay = computed(() => {
-  let stage = ProgressStage.initializing as ProgressStage;
-  if (progress.value?.stage) {
-    stage = progress.value.stage;
-  }
+  let stage = progress.value?.stage ?? ProgressStage.initializing;
   if (stage === ProgressStage.downloading && progress.value?.percentage == null) {
     stage = ProgressStage.initializing;
   }
@@ -103,17 +100,6 @@ const speedDisplay = computed(() =>
   progress.value?.speedBps != null
     ? formatBytesPerSec(progress.value.speedBps)
     : '-');
-
-const rawEta = computed(() => progress.value?.etaSecs ?? 0);
-const displayEta = ref(rawEta.value);
-
-const alpha = 0.2;
-
-watch(rawEta, (newEta) => {
-  displayEta.value = Math.round(
-    displayEta.value * (1 - alpha) + newEta * alpha,
-  );
-});
 
 const liveDisplay = computed(() => {
   const value = progress.value;

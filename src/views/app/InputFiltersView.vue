@@ -230,14 +230,7 @@ const selectedDatePreset = computed<InputFilterDatePreset | null>({
       dateFilter: dateFilter.value,
     }).dateFilter);
 
-    for (const preset of INPUT_FILTER_DATE_PRESETS) {
-      const presetValue = JSON.stringify(applyDatePreset(preset));
-      if (presetValue === current) {
-        return preset;
-      }
-    }
-
-    return null;
+    return INPUT_FILTER_DATE_PRESETS.find(preset => JSON.stringify(applyDatePreset(preset)) === current) ?? null;
   },
   set: (value) => {
     if (value === null) {
@@ -293,10 +286,7 @@ watch(
 );
 
 function clearDateFilter() {
-  dateFilter.value = {
-    mode: null,
-    value: null,
-  };
+  dateFilter.value = { mode: null, value: null };
 }
 
 function selectDatePreset(preset: InputFilterDatePreset) {

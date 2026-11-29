@@ -82,11 +82,8 @@ function setDisabled(kind: NotificationKind, disabled: boolean): void {
   const list = settings.value.notifications.disabledNotifications;
   const idx = list.indexOf(kind);
 
-  if (disabled) {
-    if (idx === -1) list.push(kind);
-  } else {
-    if (idx !== -1) list.splice(idx, 1);
-  }
+  if (disabled && idx === -1) list.push(kind);
+  else if (!disabled && idx !== -1) list.splice(idx, 1);
 }
 
 </script>

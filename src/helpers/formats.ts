@@ -1,8 +1,11 @@
-import { MediaFormat } from '../tauri/types/media';
+import { MediaCodec, MediaFormat } from '../tauri/types/media';
 
 export function sortFormats(formats: MediaFormat[]): MediaFormat[] {
-  const clone = [...formats];
-  return clone.sort(sortFormat);
+  return [...formats].sort(sortFormat);
+}
+
+export function codecId(codec: MediaCodec): string {
+  return typeof codec === 'string' ? codec : codec.id;
 }
 
 function sortFormat(a: MediaFormat, b: MediaFormat): number {

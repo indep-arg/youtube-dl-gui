@@ -5,10 +5,10 @@
       }}</h2>
     <base-progress
         :id="`${group.id}-progress`"
-        :max="group?.total"
-        :value="group?.processed"
+        :max="group.total"
+        :value="group.processed"
     >
-      {{ t('media.steps.fetch.progress', { percentage, done: group?.processed ?? '0', total: group?.total ?? '1' }) }}
+      {{ t('media.steps.fetch.progress', { percentage, done: group.processed ?? '0', total: group.total ?? '1' }) }}
     </base-progress>
     <p>{{ t('media.steps.fetch.progressLabel') }}</p>
   </div>
@@ -30,9 +30,6 @@ const { group } = defineProps({
   },
 });
 
-const percentage = computed((): string => {
-  const rawPercentage = group.processed / group.total * 100;
-  return rawPercentage.toFixed(2);
-});
+const percentage = computed(() => (group.processed / group.total * 100).toFixed(2));
 
 </script>

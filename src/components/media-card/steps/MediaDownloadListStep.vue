@@ -49,9 +49,7 @@ const { group } = defineProps({
 const store = useMediaProgressStore();
 const progress = computed(() => store.findGroupProgress(group.id));
 
-const percent = computed(() => {
-  return computeGroupPercentage(progress.value);
-});
+const percent = computed(() => computeGroupPercentage(progress.value));
 
 const speedDisplay = computed(() =>
   progress.value?.speedBps != null

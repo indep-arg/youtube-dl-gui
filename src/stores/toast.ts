@@ -32,7 +32,8 @@ export const useToastStore = defineStore('toast', () => {
   };
 
   const removeToast = (id: number) => {
-    toasts.value.splice(toasts.value.findIndex(t => t.id === id), 1);
+    const index = toasts.value.findIndex(t => t.id === id);
+    if (index !== -1) toasts.value.splice(index, 1);
   };
 
   return {

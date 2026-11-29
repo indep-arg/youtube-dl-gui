@@ -113,15 +113,16 @@ export const useMediaProgressStore = defineStore('media-progress', () => {
       return state === MediaState.done || state === MediaState.error;
     }).length;
     const failed = itemIds.filter(id => stateStore.getState(id) === MediaState.error).length;
-    let downloading = itemIds.filter(id =>
-      stateStore.getState(id) === MediaState.downloading
-      || stateStore.getState(id) === MediaState.downloadingList
-      || stateStore.getState(id) === MediaState.paused
-      || stateStore.getState(id) === MediaState.pausedList).length;
+    const downloading = itemIds.filter((id) => {
+      const state = stateStore.getState(id);
+      return state === MediaState.downloading
+        || state === MediaState.downloadingList
+        || state === MediaState.paused
+        || state === MediaState.pausedList;
+    }).length;
     let ready = itemIds.filter(id => stateStore.getState(id) === MediaState.configure).length;
 
-    // If we are fetching metadata for a group of multiple items (playlist).
-    // Ensure we only show the amount of ready items once we are done fetching the entire playlist.
+    // A playlist that is still being fetched shows no ready items until all of them are fetched.
     if (Object.keys(group.items).length > 1 && downloading === 0 && !group.isCombined) {
       ready = 0;
     }
@@ -134,10 +135,10 @@ export const useMediaProgressStore = defineStore('media-progress', () => {
         recentGroupSpeedBps.set(groupId, { speedBps: speedBpsRaw, expiresAt: now + speedHoldMs });
       } else if (cached && cached.expiresAt > now) {
         speedBps = cached.speedBps;
-      } else if (cached && cached.expiresAt <= now) {
+      } else if (cached) {
         recentGroupSpeedBps.delete(groupId);
       }
-    } else if (recentGroupSpeedBps.has(groupId)) {
+    } else {
       recentGroupSpeedBps.delete(groupId);
     }
 
@@ -157,9 +158,6 @@ export const useMediaProgressStore = defineStore('media-progress', () => {
   }
 
   function findAllProgress(): Required<MediaItemsProgress> {
-    const groups = groupStore.groups;
-    const groupIds = Object.keys(groups);
-
     const progress: Required<MediaItemsProgress> = {
       total: 0,
       done: 0,
@@ -168,7 +166,7 @@ export const useMediaProgressStore = defineStore('media-progress', () => {
       downloading: 0,
     };
     let hasDownloading = false;
-    for (const groupId of groupIds) {
+    for (const groupId of Object.keys(groupStore.groups)) {
       const groupProgress = findGroupProgress(groupId);
       if (groupProgress) {
         progress.ready += groupProgress.ready ?? 0;

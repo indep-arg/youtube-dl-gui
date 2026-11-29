@@ -68,7 +68,7 @@
             type="button"
             class="btn-primary w-full"
             :title="applyLabel"
-            :disabled="isApplying || !!validationError || (hasSelection && selectedEntries.length === 0)"
+            :disabled="isApplying || !!simpleValidationError || (hasSelection && selectedEntries.length === 0)"
             :loading="isApplying"
             @click="applySelection"
           >
@@ -133,17 +133,10 @@ const simpleValidationError = computed<string | null>(() => {
     return null;
   }
 
+  // A range needs both bounds or neither.
   const isStartEmpty = normalizedSimpleStart.value == null;
   const isEndEmpty = normalizedSimpleEnd.value == null;
-  if (isStartEmpty && isEndEmpty) {
-    return null;
-  }
-
-  if (normalizedSimpleStart.value == null || normalizedSimpleEnd.value == null) {
-    return 'playlistRangeBounds';
-  }
-
-  return null;
+  return isStartEmpty !== isEndEmpty ? 'playlistRangeBounds' : null;
 });
 const displaySimpleValidationError = computed(() => simpleTouched.value && simpleValidationError.value);
 
@@ -171,7 +164,6 @@ const selection = computed<PlaylistSelection>(() => {
 
 const selectedEntries = computed(() => applyPlaylistSelectionToEntries(group.entries ?? [], selection.value));
 const hasSelection = computed(() => selection.value.rows.length > 0);
-const validationError = computed(() => hasAdvancedSelection.value ? null : simpleValidationError.value);
 const applyLabel = computed(() => hasSelection.value
   ? t('inputFilters.playlistSelection.applySelection')
   : t('inputFilters.playlistSelection.applyFull'));
@@ -208,11 +200,7 @@ async function applySelection() {
   }
 }
 
-function isValidPlaylistIndex(value: number | null): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value !== 0;
-}
-
 function normalizeSimplePlaylistIndex(value: SimplePlaylistIndex): number | null {
-  return typeof value === 'number' && isValidPlaylistIndex(value) ? value : null;
+  return typeof value === 'number' && Number.isInteger(value) && value !== 0 ? value : null;
 }
 </script>

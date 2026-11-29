@@ -302,4 +302,35 @@ describe('media store', () => {
 
     consoleError.mockRestore();
   });
+
+  it('downloads the ready groups of a batch when another group fails or is deleted', async () => {
+    const settingsStore = useSettingsStore();
+    Object.assign(settingsStore.settings, structuredClone(defaultSettings));
+    const stateStore = useMediaStateStore();
+    const mediaStore = useMediaStore();
+    const groupIds: Record<string, string> = {};
+
+    installTauriMock({
+      media_info: (_cmd, args) => {
+        const payload = args as { url: string; id: string; groupId: string };
+        groupIds[payload.url] = payload.groupId;
+        if (payload.url.endsWith('ready')) {
+          stateStore.setState(payload.id, MediaState.configure);
+        }
+        return null;
+      },
+    });
+
+    const batch = mediaStore.addUrlBatchAndDownload([
+      'https://example.com/ready',
+      'https://example.com/failed',
+      'https://example.com/deleted',
+    ]);
+    await flushAsync();
+
+    mediaStore.rejectPendingReadyGroup(groupIds['https://example.com/failed'], 'Private video');
+    mediaStore.deleteGroup(groupIds['https://example.com/deleted']);
+
+    await expect(batch).resolves.toEqual([groupIds['https://example.com/ready']]);
+  });
 });

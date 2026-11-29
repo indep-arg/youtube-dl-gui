@@ -18,13 +18,9 @@
 
 <script setup lang="ts">
 
-import { useMediaStore } from '../../stores/media/media';
-import { useRouter } from 'vue-router';
 import BaseSubNav from '../../components/base/BaseSubNav.vue';
 import { useI18n } from 'vue-i18n';
-import { useMediaOptionsStore } from '../../stores/media/options.ts';
-import { MediaState, useMediaStateStore } from '../../stores/media/state.ts';
-import { computed } from 'vue';
+import { useGroupDownload } from '../../composables/useGroupDownload.ts';
 
 const { groupId } = defineProps({
   groupId: {
@@ -34,24 +30,5 @@ const { groupId } = defineProps({
 });
 
 const { t } = useI18n();
-const router = useRouter();
-const mediaStore = useMediaStore();
-const stateStore = useMediaStateStore();
-const optionsStore = useMediaOptionsStore();
-
-const isPaused = computed(() => {
-  const state = stateStore.getGroupState(groupId);
-  return state === MediaState.paused || state === MediaState.pausedList;
-});
-
-const downloadItem = (): void => {
-  const options = optionsStore.getOptions(groupId);
-  if (!options) {
-    console.warn(`No options found for group: ${groupId}, cannot download.`);
-    return;
-  }
-  void mediaStore.downloadGroup(groupId, options);
-  void router.push(`/`);
-};
-
+const { isPaused, downloadItem } = useGroupDownload(() => groupId);
 </script>

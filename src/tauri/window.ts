@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { getCurrentWindow, ProgressBarStatus, UserAttentionType } from '@tauri-apps/api/window';
 import { useMediaProgressStore } from '../stores/media/progress';
 import { MediaState, useMediaStateStore } from '../stores/media/state';
@@ -10,8 +10,8 @@ export function startWindowWatcher(): void {
   const progressStore = useMediaProgressStore();
   const stateStore = useMediaStateStore();
 
-  const previousActiveDownloadCount = ref(0);
-  const attentionCooldownUntilMs = ref(0);
+  let previousActiveDownloadCount = 0;
+  let attentionCooldownUntilMs = 0;
 
   function clampPercent0to100(value: number): number {
     return Math.max(0, Math.min(100, value));
@@ -23,20 +23,14 @@ export function startWindowWatcher(): void {
   }
 
   function findActiveItemPercentIfSingleDownloading(): number | undefined {
-    const entries = Object.entries(progressStore.progress);
-
-    for (const [mediaId, itemProgress] of entries) {
+    for (const [mediaId, itemProgress] of Object.entries(progressStore.progress)) {
       const mediaState = stateStore.getState(mediaId);
+      if (mediaState !== MediaState.downloading && mediaState !== MediaState.downloadingList) continue;
 
-      if (mediaState === MediaState.downloading || mediaState === MediaState.downloadingList) {
-        const percent = itemProgress.percentage;
-
-        if (percent !== undefined && Number.isFinite(percent)) {
-          return Math.round(clampPercent0to100(percent));
-        }
-
-        return undefined;
-      }
+      const percent = itemProgress.percentage;
+      return percent !== undefined && Number.isFinite(percent)
+        ? Math.round(clampPercent0to100(percent))
+        : undefined;
     }
 
     return undefined;
@@ -53,7 +47,7 @@ export function startWindowWatcher(): void {
     try {
       await windowHandle.setBadgeCount(badge);
     } catch {
-      // ignore (some platforms may not support this)
+      // Not supported on some platforms.
     }
   }
 
@@ -64,7 +58,7 @@ export function startWindowWatcher(): void {
     try {
       await windowHandle.setProgressBar(state);
     } catch {
-      // ignore (some platforms may not support this)
+      // Not supported on some platforms.
     }
   }
 
@@ -101,23 +95,23 @@ export function startWindowWatcher(): void {
   }): Promise<void> {
     const { activeDownloadCount, readyCount } = params;
 
-    const wasPreviouslyDownloading = previousActiveDownloadCount.value > 0;
+    const wasPreviouslyDownloading = previousActiveDownloadCount > 0;
     const queueIsFinished = activeDownloadCount === 0 && readyCount === 0;
 
     if (!wasPreviouslyDownloading || !queueIsFinished) return;
 
     const nowMs = Date.now();
-    if (nowMs < attentionCooldownUntilMs.value) return;
+    if (nowMs < attentionCooldownUntilMs) return;
 
-    attentionCooldownUntilMs.value = nowMs + 2000;
+    attentionCooldownUntilMs = nowMs + 2000;
 
-    if (previousActiveDownloadCount.value > 1) {
-      await notify(NotificationKind.QueueFinished, { n: previousActiveDownloadCount.value.toString() });
+    if (previousActiveDownloadCount > 1) {
+      await notify(NotificationKind.QueueFinished, { n: previousActiveDownloadCount.toString() });
     }
     try {
       await windowHandle.requestUserAttention(UserAttentionType.Informational);
     } catch {
-      // ignore
+      // Not supported on some platforms.
     }
   }
 
@@ -135,23 +129,10 @@ export function startWindowWatcher(): void {
   });
 
   async function syncWindowState(state: typeof windowState.value): Promise<void> {
-    const { activeDownloadCount, doneCount, totalCount, readyCount, singleItemPercent } = state;
-
-    await setDockOrTaskbarBadge(activeDownloadCount + readyCount);
-
-    await setProgressBarState({
-      activeDownloadCount,
-      doneCount,
-      totalCount,
-      singleItemPercent,
-    });
-
-    await maybeRequestUserAttention({
-      activeDownloadCount,
-      readyCount,
-    });
-
-    previousActiveDownloadCount.value = activeDownloadCount;
+    await setDockOrTaskbarBadge(state.activeDownloadCount + state.readyCount);
+    await setProgressBarState(state);
+    await maybeRequestUserAttention(state);
+    previousActiveDownloadCount = state.activeDownloadCount;
   }
 
   // Progress changes many times a second, but what the window shows rarely does.

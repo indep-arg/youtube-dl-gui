@@ -1,3 +1,5 @@
+import type { useI18n } from 'vue-i18n';
+
 export const INPUT_FILTER_SKIPPED_CODE = 'input_filter_skipped';
 
 type GroupedSkippedDiagnostic = {
@@ -35,4 +37,22 @@ export function groupSkippedDiagnostics(diagnostics: MediaDiagnostic[]): Grouped
   }
 
   return [...grouped.values()].sort((a, b) => b.count - a.count || a.message.localeCompare(b.message));
+}
+
+/** The text for the failed and skipped items of a playlist, or an empty string when there are none. */
+export function describeItemOutcome(
+  t: ReturnType<typeof useI18n>['t'],
+  failed: number,
+  skipped: number,
+): string {
+  if (failed > 0 && skipped > 0) {
+    return t('media.steps.configure.metadata.failedAndSkippedCount', { failed, skipped });
+  }
+  if (failed > 0) {
+    return t('media.steps.configure.metadata.failedCount', { amount: failed });
+  }
+  if (skipped > 0) {
+    return t('media.steps.configure.metadata.skippedCount', { amount: skipped });
+  }
+  return '';
 }

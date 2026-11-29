@@ -18,52 +18,30 @@ pub(super) fn sort_codecs(mut codecs: Vec<MediaCodec>) -> Vec<MediaCodec> {
 
 fn parse_codec_label(codec: &str) -> MediaCodec {
   let raw = codec.trim();
-  if raw.is_empty() {
-    return MediaCodec {
-      id: raw.to_string(),
-      label: raw.to_string(),
-    };
-  }
-
   let lower = raw.to_lowercase();
 
-  if lower.starts_with("av01.")
-    && let Some(label) = parse_av1_codec_label(raw)
-  {
-    return MediaCodec {
-      id: raw.to_string(),
-      label,
-    };
-  }
-
-  if lower.starts_with("avc1.")
-    && let Some(label) = parse_avc1_codec_label(raw)
-  {
-    return MediaCodec {
-      id: raw.to_string(),
-      label,
-    };
-  }
-
-  if lower.starts_with("mp4a.")
-    && let Some(label) = parse_mp4a_codec_label(raw)
-  {
-    return MediaCodec {
-      id: raw.to_string(),
-      label,
-    };
-  }
-
-  let label = match lower.as_str() {
-    "aac" => "AAC".to_string(),
-    "mp4a" => "AAC".to_string(),
-    "flac" => "FLAC".to_string(),
-    "mp3" => "MP3".to_string(),
-    "opus" => "Opus".to_string(),
-    "vorbis" => "Vorbis".to_string(),
-    "vp9" | "vp09" => "VP9".to_string(),
-    _ => raw.to_string(),
+  let detailed = if lower.starts_with("av01.") {
+    parse_av1_codec_label(raw)
+  } else if lower.starts_with("avc1.") {
+    parse_avc1_codec_label(raw)
+  } else if lower.starts_with("mp4a.") {
+    parse_mp4a_codec_label(raw)
+  } else {
+    None
   };
+
+  let label = detailed.unwrap_or_else(|| {
+    match lower.as_str() {
+      "aac" | "mp4a" => "AAC",
+      "flac" => "FLAC",
+      "mp3" => "MP3",
+      "opus" => "Opus",
+      "vorbis" => "Vorbis",
+      "vp9" | "vp09" => "VP9",
+      _ => raw,
+    }
+    .to_string()
+  });
 
   MediaCodec {
     id: raw.to_string(),
@@ -92,12 +70,8 @@ fn parse_av1_codec_label(codec: &str) -> Option<String> {
 
   let parsed_level = parse_av1_level(level)?;
   let profile = match profile {
-    "0" => "Main",
-    other => {
-      return Some(format!(
-        "AV1 Profile {other}, Level {parsed_level}, {bit_depth}-bit"
-      ));
-    }
+    "0" => "Main".to_string(),
+    other => format!("Profile {other}"),
   };
 
   Some(format!(

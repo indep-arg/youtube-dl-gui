@@ -3,9 +3,12 @@ use crate::models::payloads::ShortcutPayload;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-fn shortcut_mods() -> Modifiers {
-  Modifiers::ALT | Modifiers::SHIFT
-}
+/// Global shortcuts: the key pressed with Alt+Shift, the action sent to the frontend and a name for logs.
+const SHORTCUTS: [(Code, &str, &str); 3] = [
+  (Code::KeyV, "media_add", "add-to-queue"),
+  (Code::KeyD, "media_add_and_download", "add-and-download"),
+  (Code::Enter, "download_all", "download-all"),
+];
 
 pub fn register_shortcuts(app_handle: &AppHandle) {
   let cfg_handle = app_handle.state::<SharedConfig>();
@@ -14,61 +17,19 @@ pub fn register_shortcuts(app_handle: &AppHandle) {
     return;
   }
 
-  let add_shortcut = Shortcut::new(Some(shortcut_mods()), Code::KeyV);
-  let add_and_download_shortcut = Shortcut::new(Some(shortcut_mods()), Code::KeyD);
-  let download_all_shortcut = Shortcut::new(Some(shortcut_mods()), Code::Enter);
-
   let gs = app_handle.global_shortcut();
 
-  if !gs.is_registered(add_shortcut)
-    && let Err(e) = gs.on_shortcut(add_shortcut, move |app, _s, e| {
-      if e.state() != ShortcutState::Pressed {
-        return;
-      }
-
-      let _ = app.emit(
-        "shortcut_action",
-        ShortcutPayload {
-          action: "media_add",
-        },
-      );
-    })
-  {
-    tracing::warn!(error = %e, "Failed to register global shortcut: add-to-queue");
-  }
-
-  if !gs.is_registered(add_and_download_shortcut)
-    && let Err(e) = gs.on_shortcut(add_and_download_shortcut, move |app, _s, e| {
-      if e.state() != ShortcutState::Pressed {
-        return;
-      }
-
-      let _ = app.emit(
-        "shortcut_action",
-        ShortcutPayload {
-          action: "media_add_and_download",
-        },
-      );
-    })
-  {
-    tracing::warn!(error = %e, "Failed to register global shortcut: add-and-download");
-  }
-
-  if !gs.is_registered(download_all_shortcut)
-    && let Err(e) = gs.on_shortcut(download_all_shortcut, move |app, _s, e| {
-      if e.state() != ShortcutState::Pressed {
-        return;
-      }
-
-      let _ = app.emit(
-        "shortcut_action",
-        ShortcutPayload {
-          action: "download_all",
-        },
-      );
-    })
-  {
-    tracing::warn!(error = %e, "Failed to register global shortcut: download-all");
+  for (code, action, name) in SHORTCUTS {
+    let shortcut = Shortcut::new(Some(Modifiers::ALT | Modifiers::SHIFT), code);
+    if !gs.is_registered(shortcut)
+      && let Err(e) = gs.on_shortcut(shortcut, move |app, _s, e| {
+        if e.state() == ShortcutState::Pressed {
+          let _ = app.emit("shortcut_action", ShortcutPayload { action });
+        }
+      })
+    {
+      tracing::warn!(error = %e, "Failed to register global shortcut: {name}");
+    }
   }
 }
 

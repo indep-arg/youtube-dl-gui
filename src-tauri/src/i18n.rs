@@ -29,17 +29,7 @@ impl I18nManager {
   }
 
   pub fn set_locale(&self, locale: &str) -> bool {
-    let norm = normalize_locale_code(locale);
-
-    let resolved = if self.locales.contains_key(&norm) {
-      norm
-    } else if let Some(primary) = norm.split('-').next() {
-      if self.locales.contains_key(primary) {
-        primary.to_string()
-      } else {
-        return false;
-      }
-    } else {
+    let Some(resolved) = match_locale(&self.locales, &normalize_locale_code(locale)) else {
       return false;
     };
 
@@ -65,40 +55,32 @@ impl I18nManager {
     let locale = self
       .current_locale
       .read()
-      .expect("i18n locale lock poisoned")
-      .clone();
+      .expect("i18n locale lock poisoned");
 
     self.t_in(&locale, key).unwrap_or_else(|| key.to_string())
   }
 
   pub fn t_in(&self, locale: &str, key: &str) -> Option<String> {
-    if let Some(s) = lookup_str(self.locale_root(locale), key) {
-      return Some(s.to_string());
-    }
-
-    if locale != FALLBACK_LOCALE
-      && let Some(s) = lookup_str(self.locale_root(FALLBACK_LOCALE), key)
-    {
-      return Some(s.to_string());
-    }
-
-    None
+    lookup_str(self.locale_root(locale), key)
+      .or_else(|| {
+        if locale == FALLBACK_LOCALE {
+          None
+        } else {
+          lookup_str(self.locale_root(FALLBACK_LOCALE), key)
+        }
+      })
+      .map(str::to_string)
   }
 
   pub fn t_with(&self, key: &str, params: Option<&HashMap<String, String>>) -> String {
     let raw = self.t(key);
+    let count = params
+      .and_then(|p| p.get("n"))
+      .and_then(|v| v.trim().parse::<i64>().ok());
 
-    let mut s = if raw.contains('|') {
-      if let Some(count) = params
-        .and_then(|p| p.get("n"))
-        .and_then(|v| v.trim().parse::<i64>().ok())
-      {
-        select_plural_variant(&raw, count)
-      } else {
-        raw
-      }
-    } else {
-      raw
+    let mut s = match count {
+      Some(count) if raw.contains('|') => select_plural_variant(&raw, count),
+      _ => raw,
     };
 
     if let Some(params) = params {
@@ -180,36 +162,26 @@ fn resolve_locale_from_sources(
   locales: &HashMap<String, Value>,
   config_locale: Option<&str>,
 ) -> String {
-  if let Some(raw) = config_locale {
-    let raw = raw.trim();
-    if !raw.is_empty() {
-      let norm = normalize_locale_code(raw);
+  config_locale
+    .map(str::trim)
+    .filter(|raw| !raw.is_empty())
+    .and_then(|raw| match_locale(locales, &normalize_locale_code(raw)))
+    .or_else(|| {
+      sys_locale::get_locale().and_then(|sys| match_locale(locales, &normalize_locale_code(&sys)))
+    })
+    .unwrap_or_else(|| FALLBACK_LOCALE.to_string())
+}
 
-      if locales.contains_key(&norm) {
-        return norm;
-      }
-      if let Some(primary) = norm.split('-').next()
-        && locales.contains_key(primary)
-      {
-        return primary.to_string();
-      }
-    }
+/// The locale itself if it is available, otherwise its language without the region.
+fn match_locale(locales: &HashMap<String, Value>, norm: &str) -> Option<String> {
+  if locales.contains_key(norm) {
+    return Some(norm.to_string());
   }
-
-  if let Some(sys) = sys_locale::get_locale() {
-    let norm = normalize_locale_code(&sys);
-
-    if locales.contains_key(&norm) {
-      return norm;
-    }
-    if let Some(primary) = norm.split('-').next()
-      && locales.contains_key(primary)
-    {
-      return primary.to_string();
-    }
-  }
-
-  FALLBACK_LOCALE.to_string()
+  norm
+    .split('-')
+    .next()
+    .filter(|primary| locales.contains_key(*primary))
+    .map(str::to_string)
 }
 
 fn select_plural_variant(raw: &str, count: i64) -> String {
@@ -235,24 +207,10 @@ fn select_plural_variant(raw: &str, count: i64) -> String {
       }
     }
 
-    3 => {
-      if count == 0 {
-        parts[0].to_string()
-      } else if count == 1 {
-        parts[1].to_string()
-      } else {
-        parts[2].to_string()
-      }
-    }
-
-    _ => {
-      if count == 0 {
-        parts[0].to_string()
-      } else if count == 1 {
-        parts[1].to_string()
-      } else {
-        parts[parts.len() - 1].to_string()
-      }
-    }
+    _ => match count {
+      0 => parts[0].to_string(),
+      1 => parts[1].to_string(),
+      _ => parts[parts.len() - 1].to_string(),
+    },
   }
 }

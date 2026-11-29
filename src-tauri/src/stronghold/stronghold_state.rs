@@ -35,47 +35,37 @@ impl StrongholdState {
     }
   }
   pub fn load_auth_secrets(&self) -> Result<AuthSecrets, String> {
-    let (username, password, video_password, bearer_token, headers) = {
-      let guard = self
-        .inner
-        .lock()
-        .map_err(|_| "failed to lock stronghold".to_string())?;
-      let sh = guard.as_ref().ok_or_else(|| "vault locked".to_string())?;
-      let store = sh.store();
+    let guard = self
+      .inner
+      .lock()
+      .map_err(|_| "failed to lock stronghold".to_string())?;
+    let sh = guard.as_ref().ok_or_else(|| "vault locked".to_string())?;
+    let store = sh.store();
 
-      let get = |key: &str| -> Result<Option<String>, String> {
-        match store.get(key.as_bytes()).map_err(|e| e.to_string())? {
-          Some(bytes) if !bytes.is_empty() => {
-            let s = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-            let t = s.trim();
-            if t.is_empty() {
-              Ok(None)
-            } else {
-              Ok(Some(t.to_string()))
-            }
-          }
-          _ => Ok(None),
-        }
+    // Empty or blank values count as missing.
+    let get = |key: &str| -> Result<Option<String>, String> {
+      let Some(bytes) = store.get(key.as_bytes()).map_err(|e| e.to_string())? else {
+        return Ok(None);
       };
-
-      let username = get("auth.username")?;
-      let password = get("auth.password")?;
-      let video_password = get("video.password")?;
-      let bearer_token = get("auth.bearer")?;
-
-      let mut headers: Vec<String> = Vec::new();
-      if let Some(hblob) = get("auth.headers")? {
-        for line in hblob.lines() {
-          let line = line.trim();
-          if line.is_empty() || !line.contains(':') {
-            continue;
-          }
-          headers.push(line.to_string());
-        }
-      }
-
-      (username, password, video_password, bearer_token, headers)
+      let s = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+      let t = s.trim();
+      Ok((!t.is_empty()).then(|| t.to_string()))
     };
+
+    let username = get("auth.username")?;
+    let password = get("auth.password")?;
+    let video_password = get("video.password")?;
+    let bearer_token = get("auth.bearer")?;
+    let headers = get("auth.headers")?
+      .map(|blob| {
+        blob
+          .lines()
+          .map(str::trim)
+          .filter(|line| line.contains(':'))
+          .map(str::to_string)
+          .collect()
+      })
+      .unwrap_or_default();
 
     Ok(AuthSecrets {
       username,
@@ -109,10 +99,6 @@ fn open_with_key(state: &StrongholdState, key: &[u8]) -> Result<(), String> {
   Ok(())
 }
 
-fn create_new_stronghold(state: &StrongholdState, key: &[u8]) -> Result<(), String> {
-  open_with_key(state, key)
-}
-
 pub fn init(app: &AppHandle, state: &State<StrongholdState>) -> Result<(), String> {
   create_and_store_new(app, state)
 }
@@ -124,38 +110,27 @@ pub fn init_on_startup(app: &AppHandle, state: &State<StrongholdState>) {
 
   *state.init_error.lock().unwrap() = None;
 
-  let keyring = app.keyring();
-  match keyring.get_password(KR_SERVICE, KR_ACCOUNT) {
-    Ok(opt) => {
-      if let Some(b64) = opt {
-        match general_purpose::STANDARD.decode(&b64) {
-          Ok(key_bytes) => {
-            if let Err(_e) = open_with_key(state, &key_bytes)
-              && let Err(setup_err) = create_and_store_new(app, state)
-            {
-              *state.init_error.lock().unwrap() =
-                Some(format!("Recreate vault failed after bad key: {setup_err}"));
-            }
-          }
-          Err(_) => {
-            if let Err(setup_err) = create_and_store_new(app, state) {
-              *state.init_error.lock().unwrap() = Some(format!(
-                "Recreate vault failed (malformed key): {setup_err}"
-              ));
-            }
-          }
-        }
-      }
-    }
-    Err(e) => {
-      *state.init_error.lock().unwrap() = Some(format!("Secure keyring unavailable: {e}"));
-    }
+  let error = match app.keyring().get_password(KR_SERVICE, KR_ACCOUNT) {
+    Ok(None) => None,
+    Ok(Some(b64)) => match general_purpose::STANDARD.decode(&b64) {
+      Ok(key_bytes) => open_with_key(state, &key_bytes)
+        .err()
+        .and_then(|_| create_and_store_new(app, state).err())
+        .map(|setup_err| format!("Recreate vault failed after bad key: {setup_err}")),
+      Err(_) => create_and_store_new(app, state)
+        .err()
+        .map(|setup_err| format!("Recreate vault failed (malformed key): {setup_err}")),
+    },
+    Err(e) => Some(format!("Secure keyring unavailable: {e}")),
+  };
+  if error.is_some() {
+    *state.init_error.lock().unwrap() = error;
   }
 }
 
 fn create_and_store_new(app: &AppHandle, state: &State<StrongholdState>) -> Result<(), String> {
   let key = generate_master_key();
-  create_new_stronghold(state, &key)?;
+  open_with_key(state, &key)?;
   let b64 = general_purpose::STANDARD.encode(key);
   app
     .keyring()

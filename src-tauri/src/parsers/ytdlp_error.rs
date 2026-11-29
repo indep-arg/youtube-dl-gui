@@ -1,16 +1,14 @@
 use crate::logging::redact::hide_addresses;
 use crate::models::error::{AppliesTo, DiagnosticEvent, DiagnosticLevel, PatternKind, RulesFile};
 use regex::Regex;
-use std::borrow::Cow;
 use std::sync::LazyLock;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const INPUT_FILTER_SKIPPED_CODE: &str = "input_filter_skipped";
 
-struct LoadedPattern {
-  kind: PatternKind,
-  value_lower: Option<String>,
-  regex: Option<Regex>,
+enum LoadedPattern {
+  /// Matched case-insensitively, so it is stored in lowercase.
+  Substr(String),
+  Regex(Regex),
 }
 
 struct LoadedRule {
@@ -42,22 +40,12 @@ impl DiagnosticMatcher {
       let component_lower = rs.component.as_ref().map(|s| s.to_ascii_lowercase());
       let mut patterns = Vec::with_capacity(rs.patterns.len());
       for ps in rs.patterns {
-        match ps.kind {
-          PatternKind::Substr => patterns.push(LoadedPattern {
-            kind: PatternKind::Substr,
-            value_lower: Some(ps.value.to_ascii_lowercase()),
-            regex: None,
-          }),
-          PatternKind::Regex => {
-            let re = Regex::new(&ps.value)
-              .map_err(|e| format!("Invalid regex in rule {}: {e}", rs.code))?;
-            patterns.push(LoadedPattern {
-              kind: PatternKind::Regex,
-              value_lower: None,
-              regex: Some(re),
-            });
-          }
-        }
+        patterns.push(match ps.kind {
+          PatternKind::Substr => LoadedPattern::Substr(ps.value.to_ascii_lowercase()),
+          PatternKind::Regex => LoadedPattern::Regex(
+            Regex::new(&ps.value).map_err(|e| format!("Invalid regex in rule {}: {e}", rs.code))?,
+          ),
+        });
       }
       rules.push(LoadedRule {
         code: rs.code,
@@ -84,31 +72,18 @@ impl DiagnosticMatcher {
         _ => {}
       }
 
-      if let Some(rule_comp) = &r.component_lower {
-        match &comp_lower {
-          Some(c) if c != rule_comp => continue,
-          None => continue,
-          _ => {}
-        }
+      if let Some(rule_comp) = &r.component_lower
+        && comp_lower.as_ref() != Some(rule_comp)
+      {
+        continue;
       }
 
-      for p in &r.patterns {
-        match p.kind {
-          PatternKind::Substr => {
-            if let Some(needle) = &p.value_lower
-              && msg_lower.contains(needle)
-            {
-              return &r.code;
-            }
-          }
-          PatternKind::Regex => {
-            if let Some(re) = &p.regex
-              && re.is_match(msg)
-            {
-              return &r.code;
-            }
-          }
-        }
+      let matches = r.patterns.iter().any(|p| match p {
+        LoadedPattern::Substr(needle) => msg_lower.contains(needle.as_str()),
+        LoadedPattern::Regex(re) => re.is_match(msg),
+      });
+      if matches {
+        return &r.code;
       }
     }
 
@@ -132,13 +107,10 @@ impl YtdlpErrorParser {
   }
 
   pub fn parse_lines(&self, lines: Vec<&str>) -> Vec<DiagnosticEvent> {
-    let mut events = Vec::with_capacity(lines.len());
-    for line in lines {
-      if let Some(event) = self.parse_line(line) {
-        events.push(event);
-      }
-    }
-    events
+    lines
+      .into_iter()
+      .filter_map(|line| self.parse_line(line))
+      .collect()
   }
 
   pub fn parse_line(&self, line: &str) -> Option<DiagnosticEvent> {
@@ -157,11 +129,11 @@ impl YtdlpErrorParser {
     };
 
     let (component, rest) = split_component(rest);
-    let (_video_id, message) = split_video_id(rest.as_ref());
+    let message = strip_video_id(rest);
 
     let code = self
       .matcher
-      .match_code(&level, component.as_deref(), &message)
+      .match_code(&level, component.as_deref(), message)
       .to_string();
 
     Some(DiagnosticEvent {
@@ -170,12 +142,9 @@ impl YtdlpErrorParser {
       level,
       code,
       component,
-      message: message.into_owned(),
+      message: message.to_string(),
       raw: trimmed.to_string(),
-      timestamp: SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0),
+      timestamp: crate::models::unix_millis(),
     })
   }
 
@@ -190,10 +159,7 @@ impl YtdlpErrorParser {
       component: Some("download".to_string()),
       message,
       raw: line.to_string(),
-      timestamp: SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0),
+      timestamp: crate::models::unix_millis(),
     })
   }
 }
@@ -239,36 +205,25 @@ fn normalize_skip_message(line: &str) -> Option<String> {
     return Some("Skipped by input filter".to_string());
   }
 
-  if !lower.starts_with("[download] ") && !lower.contains("skipping") {
-    return None;
-  }
-
   None
 }
 
-fn split_component(s: &'_ str) -> (Option<String>, Cow<'_, str>) {
+/// Splits a leading `[component]` off the message.
+fn split_component(s: &str) -> (Option<String>, &str) {
   if let Some(rest) = s.strip_prefix('[')
     && let Some(end) = rest.find(']')
   {
-    let comp = rest[..end].to_string();
-    let msg = rest[end + 1..].trim();
-    return (Some(comp), Cow::Borrowed(msg));
+    return (Some(rest[..end].to_string()), rest[end + 1..].trim());
   }
-  (None, Cow::Borrowed(s))
+  (None, s)
 }
 
-fn split_video_id(s: &str) -> (Option<String>, Cow<'_, str>) {
-  let mut parts = s.splitn(2, ':');
-  let first = parts.next().unwrap_or("").trim();
-  let rest = parts.next();
-
-  if let Some(msg) = rest
-    && is_probable_id(first)
-  {
-    return (Some(first.to_string()), Cow::Borrowed(msg.trim()));
+/// Removes a leading `<video id>:` from the message.
+fn strip_video_id(s: &str) -> &str {
+  match s.split_once(':') {
+    Some((first, msg)) if is_probable_id(first.trim()) => msg.trim(),
+    _ => s.trim(),
   }
-
-  (None, Cow::Borrowed(s.trim()))
 }
 
 fn is_probable_id(s: &str) -> bool {

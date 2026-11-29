@@ -1,6 +1,6 @@
 use crate::models::SubtitleInventory;
 use crate::models::TrackType;
-use crate::models::download::{DownloadOverrides, FormatOptions, PlaylistMode};
+use crate::models::download::{DownloadOverrides, FormatOptions, PlaylistMode, SubtitleOverrides};
 use crate::paths::PathsManager;
 use crate::runners::override_resolver::resolve_with_patch;
 use crate::runners::template_context::TemplateContext;
@@ -66,21 +66,13 @@ pub struct YtdlpRunner<'a> {
 
 impl<'a> YtdlpRunner<'a> {
   pub fn new(app: &'a AppHandle) -> Self {
-    let paths_manager = app.state::<PathsManager>();
-    let bin_dir = paths_manager.bin_dir().clone();
-    let args = vec!["--encoding".into(), "utf-8".into()];
-    let cfg_handle = app.state::<SharedConfig>();
-    let cfg = cfg_handle.load();
-    let prefs_handle = app.state::<SharedPreferences>();
-    let prefs = prefs_handle.load();
-
     Self {
       app,
-      cfg,
-      prefs,
-      args,
+      cfg: app.state::<SharedConfig>().load(),
+      prefs: app.state::<SharedPreferences>().load(),
+      args: vec!["--encoding".into(), "utf-8".into()],
       secret_args: Vec::new(),
-      bin_dir,
+      bin_dir: app.state::<PathsManager>().bin_dir().clone(),
     }
   }
 
@@ -138,14 +130,12 @@ impl<'a> YtdlpRunner<'a> {
         .extend_from_slice(&["--cookies".into(), cookie_file]);
     }
 
-    let mut effective_auth_secrets = AuthSecrets::default();
-    if let Some(sh_state) = self.app.try_state::<StrongholdState>()
-      && let Ok(secrets) = sh_state.load_auth_secrets()
-    {
-      effective_auth_secrets = secrets;
-    }
-    let effective_auth_secrets = resolve_with_patch(&effective_auth_secrets, auth_overrides);
-    self.secret_args = auth_secret_args(effective_auth_secrets);
+    let stored_secrets = self
+      .app
+      .try_state::<StrongholdState>()
+      .and_then(|sh_state| sh_state.load_auth_secrets().ok())
+      .unwrap_or_default();
+    self.secret_args = auth_secret_args(resolve_with_patch(&stored_secrets, auth_overrides));
 
     self
   }
@@ -218,11 +208,12 @@ impl<'a> YtdlpRunner<'a> {
           &self.cfg.input,
           overrides.and_then(|value| value.input.as_ref()),
         );
-        if input.prefer_video_in_mixed_links {
-          self.args.push("--no-playlist".into());
+        let flag = if input.prefer_video_in_mixed_links {
+          "--no-playlist"
         } else {
-          self.args.push("--yes-playlist".into());
-        }
+          "--yes-playlist"
+        };
+        self.args.push(flag.into());
       }
     }
     self
@@ -564,34 +555,27 @@ fn spawn_reader<R: Read + Send + 'static>(
     let mut reader = BufReader::new(reader);
     let mut buf = Vec::new();
     let mut byte = [0_u8; 1];
+    // Sends the buffered line, if there is one.
+    let send_line = |buf: &mut Vec<u8>| {
+      if buf.is_empty() {
+        return;
+      }
+      let out = std::mem::take(buf);
+      let event = if is_stdout {
+        YtdlpCommandEvent::Stdout(out)
+      } else {
+        YtdlpCommandEvent::Stderr(out)
+      };
+      let _ = tx.send(event);
+    };
 
     loop {
       match reader.read(&mut byte) {
         Ok(0) => {
-          if !buf.is_empty() {
-            let out = std::mem::take(&mut buf);
-            let event = if is_stdout {
-              YtdlpCommandEvent::Stdout(out)
-            } else {
-              YtdlpCommandEvent::Stderr(out)
-            };
-            let _ = tx.send(event);
-          }
+          send_line(&mut buf);
           break;
         }
-        Ok(_) if matches!(byte[0], b'\n' | b'\r') => {
-          if buf.is_empty() {
-            continue;
-          }
-
-          let out = std::mem::take(&mut buf);
-          let event = if is_stdout {
-            YtdlpCommandEvent::Stdout(out)
-          } else {
-            YtdlpCommandEvent::Stderr(out)
-          };
-          let _ = tx.send(event);
-        }
+        Ok(_) if matches!(byte[0], b'\n' | b'\r') => send_line(&mut buf),
         Ok(_) => buf.push(byte[0]),
         Err(err) => {
           let _ = tx.send(YtdlpCommandEvent::Error(err.to_string()));
@@ -604,7 +588,7 @@ fn spawn_reader<R: Read + Send + 'static>(
 
 fn build_subtitle_args(
   settings: &SubtitleSettings,
-  overrides: Option<&crate::models::download::SubtitleOverrides>,
+  overrides: Option<&SubtitleOverrides>,
   subtitle_inventory: Option<&SubtitleInventory>,
 ) -> Option<Vec<String>> {
   if !settings.enabled {
@@ -641,8 +625,9 @@ fn build_subtitle_args(
 fn build_network_args(network: &NetworkSettings) -> Vec<String> {
   let mut args = Vec::new();
 
-  let proxy_enabled = network.enable_proxy.is_some_and(|enabled| enabled);
-  if proxy_enabled && let Some(proxy) = network.proxy.as_ref() {
+  if network.enable_proxy == Some(true)
+    && let Some(proxy) = network.proxy.as_ref()
+  {
     args.push("--proxy".to_string());
     args.push(proxy.clone());
     // Only relevant for HTTPS proxies whose certificate chain cannot be verified.
@@ -653,13 +638,10 @@ fn build_network_args(network: &NetworkSettings) -> Vec<String> {
 
   match network.impersonate.as_str() {
     "none" => {}
-    "any" => {
+    target => {
       args.push("--impersonate".to_string());
-      args.push(String::new());
-    }
-    other => {
-      args.push("--impersonate".to_string());
-      args.push(other.to_string());
+      // An empty target lets yt-dlp pick any.
+      args.push(if target == "any" { "" } else { target }.to_string());
     }
   }
 
@@ -678,11 +660,7 @@ fn normalize_extractor_args(value: &str) -> Option<String> {
     .filter(|line| !line.is_empty())
     .collect::<Vec<_>>()
     .join(" ");
-  if normalized.is_empty() {
-    None
-  } else {
-    Some(normalized)
-  }
+  (!normalized.is_empty()).then_some(normalized)
 }
 
 fn build_sponsorblock_args(settings: &SponsorBlockSettings, precise_cuts: bool) -> Vec<String> {
@@ -712,21 +690,13 @@ fn build_sponsorblock_args(settings: &SponsorBlockSettings, precise_cuts: bool) 
 fn sanitize_subtitle_formats(formats: &[String]) -> Vec<String> {
   const DEFAULT_FORMATS: [&str; 5] = ["srt", "vtt", "ass", "ttml", "json3"];
 
-  let normalized_inputs = sanitize_vec(formats)
-    .into_iter()
-    .map(|value| {
-      if value == "json" {
-        "json3".to_string()
-      } else {
-        value
-      }
-    })
-    .fold(Vec::new(), |mut acc, value| {
-      if !acc.contains(&value) {
-        acc.push(value);
-      }
-      acc
-    });
+  let normalized_inputs = unique(sanitize_vec(formats).into_iter().map(|value| {
+    if value == "json" {
+      "json3".to_string()
+    } else {
+      value
+    }
+  }));
 
   let primary = normalized_inputs
     .iter()
@@ -739,27 +709,11 @@ fn sanitize_subtitle_formats(formats: &[String]) -> Vec<String> {
         .unwrap_or_else(|| DEFAULT_FORMATS[0].to_string())
     });
 
-  let mut ordered = Vec::new();
-  let mut seen = HashSet::new();
-
-  if seen.insert(primary.clone()) {
-    ordered.push(primary);
-  }
-
-  for fallback in &DEFAULT_FORMATS {
-    let normalized = (*fallback).to_string();
-    if seen.insert(normalized.clone()) {
-      ordered.push(normalized);
-    }
-  }
-
-  for extra in normalized_inputs {
-    if seen.insert(extra.clone()) {
-      ordered.push(extra);
-    }
-  }
-
-  ordered
+  unique(
+    std::iter::once(primary)
+      .chain(DEFAULT_FORMATS.map(String::from))
+      .chain(normalized_inputs),
+  )
 }
 
 fn sanitize_subtitle_languages(languages: &[String]) -> Vec<String> {
@@ -772,23 +726,24 @@ fn sanitize_subtitle_languages(languages: &[String]) -> Vec<String> {
   sanitized
 }
 
+/// Trimmed, lowercase and without empty items or repeats.
 fn sanitize_vec(items: &[String]) -> Vec<String> {
+  unique(
+    items
+      .iter()
+      .map(|item| item.trim())
+      .filter(|item| !item.is_empty())
+      .map(str::to_ascii_lowercase),
+  )
+}
+
+/// The items without repeats, in the order they first appear.
+fn unique(items: impl IntoIterator<Item = String>) -> Vec<String> {
   let mut seen = HashSet::new();
-  let mut sanitized = Vec::new();
-
-  for item in items {
-    let trimmed = item.trim();
-    if trimmed.is_empty() {
-      continue;
-    }
-
-    let key = trimmed.to_ascii_lowercase();
-    if seen.insert(key.clone()) {
-      sanitized.push(key);
-    }
-  }
-
-  sanitized
+  items
+    .into_iter()
+    .filter(|item| seen.insert(item.clone()))
+    .collect()
 }
 
 struct ResolvedSubtitleRequest {
@@ -804,7 +759,7 @@ struct AutoLanguagePreference {
 
 fn resolve_subtitle_request(
   settings: &SubtitleSettings,
-  overrides: Option<&crate::models::download::SubtitleOverrides>,
+  overrides: Option<&SubtitleOverrides>,
   subtitle_inventory: Option<&SubtitleInventory>,
 ) -> Option<ResolvedSubtitleRequest> {
   let inventory = subtitle_inventory?;
@@ -918,16 +873,7 @@ fn resolve_auto_override_languages(
 }
 
 fn available_subtitle_languages(manual: &[String], automatic: &[String]) -> Vec<String> {
-  let mut seen = HashSet::new();
-  let mut available = Vec::new();
-
-  for language in manual.iter().chain(automatic.iter()) {
-    if seen.insert(language.clone()) {
-      available.push(language.clone());
-    }
-  }
-
-  available
+  unique(manual.iter().chain(automatic).cloned())
 }
 
 fn resolve_auto_subtitle_languages(
@@ -938,23 +884,12 @@ fn resolve_auto_subtitle_languages(
     .iter()
     .map(|language| (language.base.clone(), language.request.clone()))
     .collect::<HashMap<_, _>>();
-  let mut resolved = Vec::new();
-  let mut seen = HashSet::new();
-
-  for language in requested {
-    let Some(candidate) = automatic_by_base
-      .get(&subtitle_language_base(language))
-      .cloned()
-    else {
-      continue;
-    };
-
-    if seen.insert(candidate.clone()) {
-      resolved.push(candidate);
-    }
-  }
-
-  resolved
+  unique(
+    requested
+      .iter()
+      .filter_map(|language| automatic_by_base.get(&subtitle_language_base(language)))
+      .cloned(),
+  )
 }
 
 fn preferred_auto_languages(automatic: &[String]) -> Vec<AutoLanguagePreference> {
@@ -994,17 +929,11 @@ fn subtitle_language_base(language: &str) -> String {
 }
 
 fn subtitle_language_bases(languages: &[String]) -> Vec<String> {
-  let mut seen = HashSet::new();
-  let mut bases = Vec::new();
-
-  for language in languages {
-    let base = subtitle_language_base(language);
-    if seen.insert(base.clone()) {
-      bases.push(base);
-    }
-  }
-
-  bases
+  unique(
+    languages
+      .iter()
+      .map(|language| subtitle_language_base(language)),
+  )
 }
 
 #[cfg(test)]

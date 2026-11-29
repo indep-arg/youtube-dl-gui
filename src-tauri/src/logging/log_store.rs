@@ -120,7 +120,7 @@ impl LogStore {
       .unwrap_or_default()
   }
 
-  pub fn remove_group(&mut self, group_id: &String) {
+  pub fn remove_group(&mut self, group_id: &str) {
     if let Some(old) = self.groups.shift_remove(group_id) {
       self.total_bytes = self.total_bytes.saturating_sub(old.bytes);
     }

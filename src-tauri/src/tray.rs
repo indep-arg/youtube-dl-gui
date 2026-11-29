@@ -25,70 +25,44 @@ pub fn create_tray(app: &AppHandle) {
   }
 
   let i18n_handle = app.state::<I18nManager>();
-
-  let quit_i = match MenuItem::with_id(app, "quit", i18n_handle.t("tray.quit"), true, None::<&str>)
-  {
-    Ok(i) => i,
-    Err(e) => {
-      tracing::warn!("Failed to create quit menu item: {e}");
-      return;
-    }
+  let menu_item = |id: &str, label_key: &str, accelerator_key: Option<&str>| {
+    MenuItem::with_id(
+      app,
+      id,
+      i18n_handle.t(label_key),
+      true,
+      accelerator_key.map(|key| i18n_handle.t(key)),
+    )
+    .inspect_err(|e| tracing::warn!("Failed to create {id} menu item: {e}"))
+    .ok()
   };
 
-  let hide_toggle_i = match MenuItem::with_id(
-    app,
-    "hide_toggle",
-    i18n_handle.t("tray.showOrHide"),
-    true,
-    None::<&str>,
-  ) {
-    Ok(i) => i,
-    Err(e) => {
-      tracing::warn!("Failed to create hide toggle menu item: {e}");
-      return;
-    }
+  let Some(quit_i) = menu_item("quit", "tray.quit", None) else {
+    return;
   };
-
-  let add_to_queue_i = match MenuItem::with_id(
-    app,
+  let Some(hide_toggle_i) = menu_item("hide_toggle", "tray.showOrHide", None) else {
+    return;
+  };
+  let Some(add_to_queue_i) = menu_item(
     "add_to_queue",
-    i18n_handle.t("tray.addToQueue"),
-    true,
-    Some(i18n_handle.t("tray.shortcuts.altShiftV")),
-  ) {
-    Ok(i) => i,
-    Err(e) => {
-      tracing::warn!("Failed to create add_to_queue menu item: {e}");
-      return;
-    }
+    "tray.addToQueue",
+    Some("tray.shortcuts.altShiftV"),
+  ) else {
+    return;
   };
-
-  let download_i = match MenuItem::with_id(
-    app,
+  let Some(download_i) = menu_item(
     "download",
-    i18n_handle.t("tray.downloadQueue"),
-    true,
-    Some(i18n_handle.t("tray.shortcuts.altShiftEnter")),
-  ) {
-    Ok(i) => i,
-    Err(e) => {
-      tracing::warn!("Failed to create download menu item: {e}");
-      return;
-    }
+    "tray.downloadQueue",
+    Some("tray.shortcuts.altShiftEnter"),
+  ) else {
+    return;
   };
-
-  let add_and_download_i = match MenuItem::with_id(
-    app,
+  let Some(add_and_download_i) = menu_item(
     "add_and_download",
-    i18n_handle.t("tray.addAndDownload"),
-    true,
-    Some(i18n_handle.t("tray.shortcuts.altShiftD")),
-  ) {
-    Ok(i) => i,
-    Err(e) => {
-      tracing::warn!("Failed to create add_and_download menu item: {e}");
-      return;
-    }
+    "tray.addAndDownload",
+    Some("tray.shortcuts.altShiftD"),
+  ) else {
+    return;
   };
 
   let menu = match MenuBuilder::new(app)
@@ -124,34 +98,15 @@ pub fn create_tray(app: &AppHandle) {
         }
       }
 
-      "add_to_queue" => {
-        let _ = app.emit(
-          "shortcut_action",
-          ShortcutPayload {
-            action: "media_add",
-          },
-        );
+      id => {
+        let action = match id {
+          "add_to_queue" => "media_add",
+          "download" => "download_all",
+          "add_and_download" => "media_add_and_download",
+          _ => return,
+        };
+        let _ = app.emit("shortcut_action", ShortcutPayload { action });
       }
-
-      "download" => {
-        let _ = app.emit(
-          "shortcut_action",
-          ShortcutPayload {
-            action: "download_all",
-          },
-        );
-      }
-
-      "add_and_download" => {
-        let _ = app.emit(
-          "shortcut_action",
-          ShortcutPayload {
-            action: "media_add_and_download",
-          },
-        );
-      }
-
-      _ => {}
     })
     .build(app)
   {
@@ -190,8 +145,7 @@ pub fn destroy_tray(app: &AppHandle) {
   let tray_state = app.state::<TrayState>();
   let mut guard = tray_state.tray.lock().unwrap();
 
-  let tray_id = guard.take();
-  if let Some(tray_id) = tray_id {
+  if let Some(tray_id) = guard.take() {
     let _ = app.remove_tray_by_id::<TrayIconId>(&tray_id);
   }
 }

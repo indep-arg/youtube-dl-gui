@@ -45,14 +45,12 @@ pub(super) fn process_formats(formats: &[YtdlpFormat]) -> ProcessedFormats {
   let mut aggregates: HashMap<String, FormatAggregate> = HashMap::new();
 
   for fmt in formats {
-    if let Some(vc) = &fmt.vcodec
-      && is_real_video_codec(vc)
-    {
+    let vcodec = fmt.vcodec.as_deref().filter(|vc| is_real_video_codec(vc));
+    let acodec = fmt.acodec.as_deref().filter(|ac| *ac != "none");
+    if let Some(vc) = vcodec {
       insert_codec(&mut video_codecs, vc);
     }
-    if let Some(ac) = &fmt.acodec
-      && ac != "none"
-    {
+    if let Some(ac) = acodec {
       insert_codec(&mut audio_codecs, ac);
     }
 
@@ -73,9 +71,9 @@ pub(super) fn process_formats(formats: &[YtdlpFormat]) -> ProcessedFormats {
 
     if let Some(group) = detect_format_group(fmt) {
       let entry = aggregates
-        .entry(group.key.clone())
+        .entry(group.key)
         .or_insert_with(|| FormatAggregate {
-          id: group.id.clone(),
+          id: group.id,
           abr: group.abr,
           height: group.height,
           fps: group.fps,
@@ -85,14 +83,10 @@ pub(super) fn process_formats(formats: &[YtdlpFormat]) -> ProcessedFormats {
           video_track_ids: HashSet::new(),
         });
 
-      if let Some(ac) = &fmt.acodec
-        && ac != "none"
-      {
+      if let Some(ac) = acodec {
         insert_codec(&mut entry.audio_codecs, ac);
       }
-      if let Some(vc) = &fmt.vcodec
-        && is_real_video_codec(vc)
-      {
+      if let Some(vc) = vcodec {
         insert_codec(&mut entry.video_codecs, vc);
       }
       if let Some(track) = &audio_track
@@ -156,15 +150,8 @@ fn detect_format_group(fmt: &YtdlpFormat) -> Option<FormatGroupInfo> {
     return None;
   }
 
-  let mut abr_norm = fmt.abr;
-  if matches!(abr_norm, Some(a) if a == 0.0) {
-    abr_norm = None;
-  }
-
-  let mut fps_norm = fmt.fps;
-  if matches!(fps_norm, Some(f) if f == 0.0) {
-    fps_norm = None;
-  }
+  let abr_norm = fmt.abr.filter(|a| *a != 0.0);
+  let fps_norm = fmt.fps.filter(|f| *f != 0.0);
 
   let (format_id, height, abr, fps) = match (&fmt.format_id, fmt.height, abr_norm, fps_norm) {
     (Some(format_id), Some(height), None, fps) => {
@@ -185,7 +172,7 @@ fn detect_format_group(fmt: &YtdlpFormat) -> Option<FormatGroupInfo> {
     abr.map_or_else(|| "none".into(), |a| a.to_string())
   };
 
-  tracing::trace!("Detected format: {:?}", (format_id.clone(), key.clone()));
+  tracing::trace!("Detected format: {:?}", (&format_id, &key));
   Some(FormatGroupInfo {
     key,
     id: format_id,

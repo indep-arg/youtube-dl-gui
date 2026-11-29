@@ -32,6 +32,15 @@ macro_rules! apply_clone_patch {
   };
 }
 
+/// For settings that are optional themselves: a patch value sets them, and no value keeps them.
+macro_rules! apply_option_patch {
+  ($patch:expr_2021, $target:expr_2021, $field:ident) => {
+    if let Some(value) = $patch.$field.as_ref() {
+      $target.$field = Some(value.clone());
+    }
+  };
+}
+
 pub trait ApplyPatch<T> {
   fn apply_to(&self, target: &mut T);
 }
@@ -87,12 +96,8 @@ impl ApplyPatch<OutputSettings> for OutputOverrides {
 
 impl ApplyPatch<NetworkSettings> for NetworkOverrides {
   fn apply_to(&self, target: &mut NetworkSettings) {
-    if let Some(enable_proxy) = self.enable_proxy {
-      target.enable_proxy = Some(enable_proxy);
-    }
-    if let Some(proxy) = self.proxy.as_ref() {
-      target.proxy = Some(proxy.clone());
-    }
+    apply_option_patch!(self, target, enable_proxy);
+    apply_option_patch!(self, target, proxy);
     apply_copy_patch!(self, target, no_check_certificates);
     apply_clone_patch!(self, target, impersonate);
     apply_clone_patch!(self, target, extractor_args);
@@ -111,9 +116,7 @@ impl ApplyPatch<SubtitleSettings> for SubtitleOverrides {
 
 impl ApplyPatch<SponsorBlockSettings> for SponsorBlockOverrides {
   fn apply_to(&self, target: &mut SponsorBlockSettings) {
-    if let Some(api_url) = self.api_url.as_ref() {
-      target.api_url = Some(api_url.clone());
-    }
+    apply_option_patch!(self, target, api_url);
     apply_clone_patch!(self, target, remove_parts);
     apply_clone_patch!(self, target, mark_parts);
   }
@@ -127,27 +130,17 @@ impl ApplyPatch<InputSettings> for InputOverrides {
 
 impl ApplyPatch<AuthSettings> for AuthOverrides {
   fn apply_to(&self, target: &mut AuthSettings) {
-    if let Some(cookie_file) = self.cookie_file.as_ref() {
-      target.cookie_file = Some(cookie_file.clone());
-    }
+    apply_option_patch!(self, target, cookie_file);
     apply_clone_patch!(self, target, cookie_browser);
   }
 }
 
 impl ApplyPatch<AuthSecrets> for AuthOverrides {
   fn apply_to(&self, target: &mut AuthSecrets) {
-    if let Some(username) = self.username.as_ref() {
-      target.username = Some(username.clone());
-    }
-    if let Some(password) = self.password.as_ref() {
-      target.password = Some(password.clone());
-    }
-    if let Some(video_password) = self.video_password.as_ref() {
-      target.video_password = Some(video_password.clone());
-    }
-    if let Some(bearer_token) = self.bearer_token.as_ref() {
-      target.bearer_token = Some(bearer_token.clone());
-    }
+    apply_option_patch!(self, target, username);
+    apply_option_patch!(self, target, password);
+    apply_option_patch!(self, target, video_password);
+    apply_option_patch!(self, target, bearer_token);
     apply_clone_patch!(self, target, headers);
   }
 }

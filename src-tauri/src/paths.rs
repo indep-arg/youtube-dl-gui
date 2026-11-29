@@ -20,16 +20,15 @@ impl PathsManager {
     let (app_dir, is_portable_app, is_snap_app) = Self::resolve_app_dir(app);
     let (bin_dir, is_microsoft_store_app) = Self::resolve_bin_dir(app_dir.clone());
 
-    let mut environment_type = "installed";
-    if is_microsoft_store_app {
-      environment_type = "microsoft-store"
-    }
-    if is_portable_app {
-      environment_type = "portable";
-    }
-    if is_snap_app {
-      environment_type = "snap";
-    }
+    let environment_type = if is_snap_app {
+      "snap"
+    } else if is_portable_app {
+      "portable"
+    } else if is_microsoft_store_app {
+      "microsoft-store"
+    } else {
+      "installed"
+    };
     tracing::debug!("automatically detected environment: {}", environment_type);
     tracing::debug!(
       "automatically detected paths: app_dir={:?}, bin_dir={:?}",
@@ -104,27 +103,18 @@ impl PathsManager {
   }
 
   fn resolve_executable_path() -> Option<PathBuf> {
-    if let Ok(exe_path) = std::env::current_exe()
-      && let Some(exe_dir) = exe_path.parent()
-    {
-      return Some(exe_dir.to_path_buf());
-    }
-
-    None
+    std::env::current_exe()
+      .ok()?
+      .parent()
+      .map(|exe_dir| exe_dir.to_path_buf())
   }
 
   fn resolve_snap_user_common_dir() -> Option<PathBuf> {
-    std::env::var(SNAP_USER_COMMON_ENV)
-      .ok()
-      .filter(|value| !value.is_empty())
-      .map(PathBuf::from)
+    dir_from_env(SNAP_USER_COMMON_ENV)
   }
 
   fn resolve_snap_user_data_dir() -> Option<PathBuf> {
-    std::env::var(SNAP_USER_DATA_ENV)
-      .ok()
-      .filter(|value| !value.is_empty())
-      .map(PathBuf::from)
+    dir_from_env(SNAP_USER_DATA_ENV)
   }
 
   fn resolve_app_dir_with(
@@ -164,6 +154,13 @@ impl PathsManager {
 
     (app_dir.join(BIN_DIR), false)
   }
+}
+
+fn dir_from_env(name: &str) -> Option<PathBuf> {
+  std::env::var(name)
+    .ok()
+    .filter(|value| !value.is_empty())
+    .map(PathBuf::from)
 }
 
 #[cfg(test)]

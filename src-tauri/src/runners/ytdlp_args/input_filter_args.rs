@@ -7,35 +7,18 @@ pub fn build_input_filter_args(input_filters: Option<&InputFilterOptions>) -> Ve
 
   let mut args = Vec::new();
 
-  push_value_arg(&mut args, "-I", input_filters.playlist_items.as_deref());
-  push_value_arg(
-    &mut args,
-    "--min-filesize",
-    input_filters.min_filesize.as_deref(),
-  );
-  push_value_arg(
-    &mut args,
-    "--max-filesize",
-    input_filters.max_filesize.as_deref(),
-  );
-  push_value_arg(&mut args, "--date", input_filters.date.as_deref());
-  push_value_arg(
-    &mut args,
-    "--datebefore",
-    input_filters.datebefore.as_deref(),
-  );
-  push_value_arg(&mut args, "--dateafter", input_filters.dateafter.as_deref());
-
-  push_value_arg(
-    &mut args,
-    "--match-filters",
-    input_filters.match_filters.as_deref(),
-  );
-  push_value_arg(
-    &mut args,
-    "--break-match-filters",
-    input_filters.break_match_filters.as_deref(),
-  );
+  for (flag, value) in [
+    ("-I", &input_filters.playlist_items),
+    ("--min-filesize", &input_filters.min_filesize),
+    ("--max-filesize", &input_filters.max_filesize),
+    ("--date", &input_filters.date),
+    ("--datebefore", &input_filters.datebefore),
+    ("--dateafter", &input_filters.dateafter),
+    ("--match-filters", &input_filters.match_filters),
+    ("--break-match-filters", &input_filters.break_match_filters),
+  ] {
+    push_value_arg(&mut args, flag, value.as_deref());
+  }
 
   match input_filters.playlist_mode {
     Some(PlaylistMode::SingleVideo) => args.push("--no-playlist".into()),

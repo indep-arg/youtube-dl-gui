@@ -7,12 +7,16 @@ pub struct VaultStatus {
   pub init_error: Option<String>,
 }
 
+impl VaultStatus {
+  pub fn of(state: &StrongholdState) -> Self {
+    Self {
+      unlocked: state.inner.lock().unwrap().is_some(),
+      init_error: state.init_error.lock().unwrap().clone(),
+    }
+  }
+}
+
 #[tauri::command]
 pub async fn stronghold_status(state: State<'_, StrongholdState>) -> Result<VaultStatus, String> {
-  let unlocked = state.inner.lock().unwrap().is_some();
-  let init_error = state.init_error.lock().unwrap().clone();
-  Ok(VaultStatus {
-    unlocked,
-    init_error,
-  })
+  Ok(VaultStatus::of(&state))
 }

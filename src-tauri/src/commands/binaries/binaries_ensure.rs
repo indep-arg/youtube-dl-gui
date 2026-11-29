@@ -11,11 +11,10 @@ pub async fn binaries_ensure(
   if !state.try_start() {
     return Ok(());
   }
-  let res = match tools.as_ref() {
-    Some(v) => binaries_manager.ensure(Some(v)).await,
-    None => binaries_manager.ensure(None).await,
-  }
-  .map_err(|e| e.to_string());
+  let res = binaries_manager
+    .ensure(tools.as_deref())
+    .await
+    .map_err(|e| e.to_string());
   state.finish();
   res
 }

@@ -1,4 +1,4 @@
-import { mount, RouterLinkStub } from '@vue/test-utils';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent, reactive, ref, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,6 +146,42 @@ describe('TheHeader', () => {
       'https://example.com/b',
     ]);
     expect((wrapper.get('#queue-url-input').element as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps the text and shows a warning when the input has no valid url', async () => {
+    const router = await createRouterForHeader();
+    const wrapper = mount(TheHeader, {
+      global: {
+        plugins: [router, i18n],
+      },
+    });
+
+    await wrapper.get('#queue-url-input').setValue('youtube.com/watch?v=abc');
+    const addButton = wrapper.findAll('button').find(button => button.text().trim() === 'Add');
+    await addButton!.trigger('click');
+
+    expect(addUrlBatch).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(i18n.global.t('common.urlImport.noneFound'), { style: 'warning' });
+    expect((wrapper.get('#queue-url-input').element as HTMLInputElement).value).toBe('youtube.com/watch?v=abc');
+  });
+
+  it('does not report a queue failure as a file read error', async () => {
+    const router = await createRouterForHeader();
+    const wrapper = mount(TheHeader, {
+      global: {
+        plugins: [router, i18n],
+      },
+    });
+    addUrlBatch.mockRejectedValueOnce(new Error('backend failed'));
+
+    const fileInput = wrapper.get('input[type="file"]');
+    const file = new File(['https://example.com/a'], 'links.txt', { type: 'text/plain' });
+    Object.defineProperty(fileInput.element, 'files', { value: [file] });
+    await fileInput.trigger('change');
+    await flushPromises();
+
+    expect(addUrlBatch).toHaveBeenCalledWith(['https://example.com/a']);
+    expect(showToast).not.toHaveBeenCalledWith(i18n.global.t('common.urlImport.readError'), expect.anything());
   });
 
   it('supports immediate download when shift-clicking add', async () => {

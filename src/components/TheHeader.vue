@@ -157,7 +157,13 @@ async function addClipboardUrlToQueue(urlToRecord: string) {
 function addFromInput(immediateDownload: boolean = false) {
   const urlToSubmit = url.value.length > 0 ? url.value : clipboardContent.value;
   if (!urlToSubmit) return;
-  void processParsedUrls(parseUrlInputText(urlToSubmit), immediateDownload, true);
+  const result = parseUrlInputText(urlToSubmit);
+  if (result.urls.length === 0) {
+    const toast = getUrlImportToast(result);
+    toastStore.showToast(toast.message, { style: toast.style });
+    return;
+  }
+  void processParsedUrls(result, immediateDownload, true);
   void router.push('/');
   url.value = '';
 }
@@ -209,14 +215,22 @@ async function handleFileSelection(event: Event) {
     return;
   }
 
+  const immediateDownload = fileImportImmediateDownload.value;
+  fileImportImmediateDownload.value = false;
+
+  let text: string;
   try {
-    const text = await file.text();
-    await processParsedUrls(parseUrlFileText(text), fileImportImmediateDownload.value);
+    text = await file.text();
   } catch {
     const toast = getUrlImportReadErrorToast();
     toastStore.showToast(toast.message, { style: toast.style });
-  } finally {
-    fileImportImmediateDownload.value = false;
+    return;
+  }
+
+  try {
+    await processParsedUrls(parseUrlFileText(text), immediateDownload);
+  } catch (error) {
+    console.error(error);
   }
 }
 

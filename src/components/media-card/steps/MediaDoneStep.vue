@@ -45,7 +45,7 @@ import { useOpener } from '../../../composables/useOpener';
 import { useMediaDestinationStore } from '../../../stores/media/destination';
 import { Group } from '../../../tauri/types/group';
 import { useI18n } from 'vue-i18n';
-import { countSkippedDiagnostics, groupSkippedDiagnostics } from '../../../helpers/skippedDiagnostics.ts';
+import { countSkippedDiagnostics, describeItemOutcome, groupSkippedDiagnostics } from '../../../helpers/skippedDiagnostics.ts';
 import { useMediaDiagnosticsStore } from '../../../stores/media/diagnostics.ts';
 
 const { t } = useI18n();
@@ -60,10 +60,7 @@ const { group } = defineProps({
   },
 });
 
-const groupDestination = computed(() => {
-  const destination = destinationStore.getPrimaryDestination(group.id);
-  return destination?.path;
-});
+const groupDestination = computed(() => destinationStore.getPrimaryDestination(group.id)?.path);
 
 const skippedCount = computed(() => countSkippedDiagnostics(diagnosticsStore.findDiagnosticsByGroupId(group.id)));
 const skippedGroups = computed(() => groupSkippedDiagnostics(diagnosticsStore.findDiagnosticsByGroupId(group.id)));
@@ -76,24 +73,7 @@ const singleSkippedReason = computed(() => {
   return skippedGroups.value[0]?.message ?? '';
 });
 
-const itemOutcomeDisplay = computed(() => {
-  if (group.errored > 0 && skippedCount.value > 0) {
-    return t('media.steps.configure.metadata.failedAndSkippedCount', {
-      failed: group.errored,
-      skipped: skippedCount.value,
-    });
-  }
-
-  if (group.errored > 0) {
-    return t('media.steps.configure.metadata.failedCount', { amount: group.errored });
-  }
-
-  if (skippedCount.value > 0) {
-    return t('media.steps.configure.metadata.skippedCount', { amount: skippedCount.value });
-  }
-
-  return '';
-});
+const itemOutcomeDisplay = computed(() => describeItemOutcome(t, group.errored, skippedCount.value));
 
 const openFile = async () => {
   const destination = groupDestination.value;

@@ -165,13 +165,11 @@ const formatsByTrackType = computed<Record<TrackType, MediaFormat[]>>(() => {
 const filteredFormats = computed<MediaFormat[]>(() =>
   formatsByTrackType.value[selectedTrackType.value]);
 
-const formatOptions = computed<SelectOption[]>(() => {
-  const options: SelectOption[] = filteredFormats.value.map(format => ({
+const formatOptions = computed<SelectOption[]>(() =>
+  filteredFormats.value.map(format => ({
     value: makeKey(format),
     label: getFormatLabel(format, selectedTrackType.value),
-  }));
-  return options;
-});
+  })));
 
 const selectedFormat = computed<MediaFormat | undefined>(() =>
   formatByKey.value.get(selectedFormatId.value));
@@ -231,71 +229,52 @@ watch(
   { immediate: true },
 );
 
+function applyDownloadOptions(options: DownloadOptions) {
+  selectedTrackType.value = options.trackType;
+  const match = matchByDownloadOptions(options);
+  if (!autoSelect.value) return;
+
+  selectedFormatId.value = match ? makeKey(match) : (formatOptions.value[0]?.value ?? '');
+  const picked = selectedFormatId.value;
+  if (picked) {
+    if (isVideoLike(options.trackType)) lastPick.video = picked;
+    else lastPick.audio = picked;
+  }
+}
+
 function syncFromModel(model: DownloadOptions | undefined) {
   if (model) {
     hasDefaulted.value = true;
-    selectedTrackType.value = model.trackType;
-
-    const match = matchByDownloadOptions(model);
-
-    if (autoSelect.value) {
-      selectedFormatId.value = match ? makeKey(match) : (formatOptions.value[0]?.value ?? '');
-      const picked = selectedFormatId.value;
-      if (picked) {
-        if (isVideoLike(model.trackType)) lastPick.video = picked;
-        else lastPick.audio = picked;
-      }
-    }
-
+    applyDownloadOptions(model);
     return;
   }
 
-  if (!hasDefaulted.value) {
-    hasDefaulted.value = true;
+  if (hasDefaulted.value) return;
+  hasDefaulted.value = true;
 
-    const fromDefault = defaultValue?.value;
-    if (fromDefault) {
-      selectedTrackType.value = fromDefault.trackType;
-      const match = matchByDownloadOptions(fromDefault);
-      if (autoSelect.value) {
-        selectedFormatId.value = match ? makeKey(match) : (formatOptions.value[0]?.value ?? '');
-        const picked = selectedFormatId.value;
-        if (picked) {
-          if (isVideoLike(fromDefault.trackType)) lastPick.video = picked;
-          else lastPick.audio = picked;
-        }
-      }
-      return;
-    }
+  const fromDefault = defaultValue?.value;
+  if (fromDefault) {
+    applyDownloadOptions(fromDefault);
+    return;
+  }
 
-    if (autoSelect.value && formatOptions.value.length) {
-      selectedTrackType.value = TrackType.both;
-      selectedFormatId.value = formatOptions.value[0].value;
-    }
+  if (autoSelect.value && formatOptions.value.length) {
+    selectedTrackType.value = TrackType.both;
+    selectedFormatId.value = formatOptions.value[0].value;
   }
 }
 
 function matchByDownloadOptions(options: DownloadOptions): MediaFormat | undefined {
-  let match: MediaFormat | undefined;
+  const list = formats.value ?? [];
   if (options.trackType === TrackType.audio) {
     if (!options.height && !options.fps && !options.abr) {
-      return {
-        id: 'best',
-        audioCodecs: [],
-        videoCodecs: [],
-        audioTrackIds: [],
-        videoTrackIds: [],
-      };
+      return BEST_AUDIO_FORMAT;
     }
-    match
-      = (formats.value ?? []).find(f => f.abr === options.abr)
-        || (approximate.value ? approxAudio(filteredFormats.value, options.abr) : undefined);
-  } else {
-    match
-      = (formats.value ?? []).find(f => f.height === options.height && f.fps === options.fps)
-        || (approximate.value ? approxVideo(filteredFormats.value, options.height, options.fps) : undefined);
+    return list.find(f => f.abr === options.abr)
+      || (approximate.value ? approxAudio(filteredFormats.value, options.abr) : undefined);
   }
-  return match;
+  return list.find(f => f.height === options.height && f.fps === options.fps)
+    || (approximate.value ? approxVideo(filteredFormats.value, options.height, options.fps) : undefined);
 }
 
 function getFormatLabel(format: MediaFormat, trackType: TrackType): string {

@@ -31,7 +31,7 @@ export const useMediaDiagnosticsStore = defineStore('media-diagnostics', () => {
     group.processed++;
     group.errored++;
     const leader = groupStore.findGroupLeader(groupId);
-    if (leader && leader.entries) {
+    if (leader?.entries) {
       if (stateStore.getGroupState(groupId) === MediaState.fetchingList) {
         return;
       }
@@ -67,29 +67,15 @@ export const useMediaDiagnosticsStore = defineStore('media-diagnostics', () => {
   function findFatalsByGroupId(groupId: string): MediaFatal[] {
     const group = groupStore.findGroupById(groupId);
     if (!group) return [];
-    return Object.values(fatals.value).reduce(
-      (acc, fatal) => {
-        if (fatal.groupId === group.id) {
-          acc.push(fatal);
-        }
-        return acc;
-      },
-      [] as MediaFatal[],
-    );
+    return Object.values(fatals.value).filter(fatal => fatal.groupId === group.id);
   }
 
   function findDiagnosticsByGroupId(groupId: string): MediaDiagnostic[] {
     const group = groupStore.findGroupById(groupId);
     if (!group) return [];
-    return Object.values(diagnostics.value).reduce(
-      (acc, items) => {
-        if (items.some(i => i.groupId === group.id)) {
-          acc.push(...items);
-        }
-        return acc;
-      },
-      [] as MediaDiagnostic[],
-    );
+    return Object.values(diagnostics.value)
+      .filter(items => items.some(i => i.groupId === group.id))
+      .flat();
   }
 
   function findLastFatalByGroupId(groupId: string): MediaFatal | undefined {

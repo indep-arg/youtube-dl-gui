@@ -40,7 +40,7 @@
       <p v-if="!group.isCombined" class="gap-1 flex items-center">
         {{ t('media.steps.configure.metadata.size') }}
         <template v-if="size">
-          <span v-if="size">{{ size }}</span>
+          <span>{{ size }}</span>
           <div class="tooltip tooltip-bottom" :data-tip="t('media.steps.configure.metadata.sizeInfo')">
             <information-circle-icon class="h-5 w-5 hover:opacity-60 transition-opacity"/>
           </div>
@@ -62,14 +62,13 @@
 </template>
 
 <script setup lang="ts">
-import { formatStartTime } from '../../../helpers/units';
 import { computed, PropType, ref, watch } from 'vue';
 import { DownloadOptions, EncodingOptions, TrackOptions, TrackType } from '../../../tauri/types/media';
 import { useDuration } from '../../../composables/useDuration';
 import { useMediaResolutionSelection } from '../../../composables/useMediaResolutionSelection';
-import { Size, useMediaSizeStore } from '../../../stores/media/size';
+import { useMediaSizeStore } from '../../../stores/media/size';
 import { useSettingsStore } from '../../../stores/settings';
-import { formatBytes } from '../../../helpers/units';
+import { formatBytes, formatStartTime } from '../../../helpers/units';
 import { Group } from '../../../tauri/types/group';
 import { useMediaOptionsStore } from '../../../stores/media/options';
 import { useI18n } from 'vue-i18n';
@@ -77,11 +76,10 @@ import MediaDownloadOptions from '../MediaDownloadOptions.vue';
 import MediaEncodingOptions from '../MediaEncodingOptions.vue';
 import MediaTrackOptions from '../MediaTrackOptions.vue';
 import { InformationCircleIcon } from '@heroicons/vue/24/outline';
-import { countSkippedDiagnostics } from '../../../helpers/skippedDiagnostics.ts';
+import { countSkippedDiagnostics, describeItemOutcome } from '../../../helpers/skippedDiagnostics.ts';
 import { useMediaDiagnosticsStore } from '../../../stores/media/diagnostics.ts';
 
-const i18n = useI18n();
-const t = i18n.t;
+const { t } = useI18n();
 
 const { group } = defineProps({
   group: {
@@ -102,24 +100,7 @@ const availableTrackPrefix = computed(() => t('media.steps.configure.tracks.avai
 
 const skippedCount = computed(() => countSkippedDiagnostics(diagnosticsStore.findDiagnosticsByGroupId(group.id)));
 
-const itemOutcomeDisplay = computed(() => {
-  if (group.errored > 0 && skippedCount.value > 0) {
-    return t('media.steps.configure.metadata.failedAndSkippedCount', {
-      failed: group.errored,
-      skipped: skippedCount.value,
-    });
-  }
-
-  if (group.errored > 0) {
-    return t('media.steps.configure.metadata.failedCount', { amount: group.errored });
-  }
-
-  if (skippedCount.value > 0) {
-    return t('media.steps.configure.metadata.skippedCount', { amount: skippedCount.value });
-  }
-
-  return '';
-});
+const itemOutcomeDisplay = computed(() => describeItemOutcome(t, group.errored, skippedCount.value));
 
 const selectedOptions = computed({
   get: () => optionsStore.getOptions(group.id),
@@ -160,18 +141,11 @@ const {
 
 const size = computed(() => {
   if (!selectedOptions.value) return;
-  const mediaSize: Size | undefined = sizeStore.getSizeForGroup(group.id, selectedOptions.value);
-  const size = mediaSize?.size;
-  // Media size is available, but ytdlp returned none.
-  if (size === null || size === 0) {
-    return t('common.unknown');
-  // No media size is available at all.
-  } else if (size === undefined) {
-    return null;
-  // A media size is available and ytdlp returned one.
-  } else {
-    return formatBytes(size);
-  }
+  const size = sizeStore.getSizeForGroup(group.id, selectedOptions.value)?.size;
+  // undefined: the size was not requested yet; null or 0: yt-dlp did not return one.
+  if (size === undefined) return null;
+  if (size === null || size === 0) return t('common.unknown');
+  return formatBytes(size);
 });
 
 watch(size, (val) => {
@@ -196,17 +170,14 @@ function loadSize() {
 watch(selectedOptions, () => {
   const globalOptions = optionsStore.getGlobalOptions();
   if (!selectedOptions.value && globalOptions) {
-    optionsStore.applyOptionsToGroup(
-      group,
-      globalOptions,
-    );
+    optionsStore.applyOptionsToGroup(group, globalOptions);
   }
   const existingSize = selectedOptions.value
     ? sizeStore.getSizeForGroup(group.id, selectedOptions.value)
     : undefined;
   if (
-    !group?.isCombined
-    && !group?.isLive
+    !group.isCombined
+    && !group.isLive
     && settingsStore.settings.performance.autoLoadSize
     && selectedOptions.value
     && (!existingSize || existingSize.size == null)

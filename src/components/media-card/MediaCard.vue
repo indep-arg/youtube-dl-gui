@@ -125,7 +125,7 @@ const retryGroup = (): void => {
 };
 
 const removeGroup = (): void => {
-  mediaStore.deleteGroup(group?.id);
+  mediaStore.deleteGroup(group.id);
 };
 
 const setPlaceholderImage = (event: Event): void => {

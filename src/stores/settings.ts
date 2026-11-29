@@ -2,8 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { resolveLocale, setLocale } from '../i18n';
-import { defaultSettings } from '../tauri/types/config.ts';
-import { Settings } from '../tauri/types/config.ts';
+import { defaultSettings, Settings } from '../tauri/types/config.ts';
 
 type DeepPartial<T> = T extends object ? {
   [P in keyof T]?: DeepPartial<T[P]>;
@@ -32,7 +31,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   /** Returns false when the save dialog was cancelled. */
   async function exportSettings(): Promise<boolean> {
-    return await invoke<boolean>('config_export');
+    return invoke<boolean>('config_export');
   }
 
   /** Returns the new settings, or null when the file dialog was cancelled. */

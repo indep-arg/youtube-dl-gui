@@ -49,11 +49,7 @@ const { group } = defineProps({
 const store = useMediaProgressStore();
 const progress = computed(() => store.findGroupProgress(group.id));
 
-const percent = computed(() => {
-  return computeGroupPercentage(progress.value);
-});
+const percent = computed(() => computeGroupPercentage(progress.value));
 
-const remainingItems = computed(() => {
-  return Math.max(0, (progress.value?.total ?? 0) - (progress.value?.done ?? 0));
-});
+const remainingItems = computed(() => Math.max(0, (progress.value?.total ?? 0) - (progress.value?.done ?? 0)));
 </script>

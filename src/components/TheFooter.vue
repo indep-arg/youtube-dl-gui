@@ -7,7 +7,7 @@
         v-else-if="isCompleted"
         :max="progress.total"
         :value="progress.done"
-        :variant="progress.failed === 0 ? 'primary' : progress.failed === progress.total ? 'error' : 'warning'"
+        :variant="completedVariant"
         id="total"
     >
       <template v-if="progress.failed === 0">{{ t('layout.footer.progress.completed', progress.total) }}</template>
@@ -167,8 +167,7 @@ import BaseButtonDropdown from './base/BaseButtonDropdown.vue';
 import { MediaState, useMediaStateStore } from '../stores/media/state.ts';
 import BroomIcon from './icons/BroomIcon.vue';
 
-const i18n = useI18n();
-const t = i18n.t;
+const { t } = useI18n();
 
 const settingsStore = useSettingsStore();
 const strongholdStore = useStrongholdStore();
@@ -179,6 +178,15 @@ const groupStore = useMediaGroupStore();
 const optionsStore = useMediaOptionsStore();
 
 const isStartingDownload = ref(false);
+
+const PENDING_STATES = [
+  MediaState.fetching,
+  MediaState.fetchingList,
+  MediaState.playlistSelection,
+  MediaState.configure,
+  MediaState.paused,
+  MediaState.pausedList,
+];
 
 const clearGroups = (): void => {
   mediaStore.deleteAllGroups();
@@ -193,30 +201,24 @@ const clearErroredGroups = (): void => {
 };
 
 const clearPendingGroups = (): void => {
-  mediaStore.deleteGroupsByState([
-    MediaState.fetching,
-    MediaState.fetchingList,
-    MediaState.playlistSelection,
-    MediaState.configure,
-    MediaState.paused,
-    MediaState.pausedList,
-  ]);
+  mediaStore.deleteGroupsByState(PENDING_STATES);
 };
 
 const cancelDownloadingGroups = (): void => {
   mediaStore.deleteGroupsByState([MediaState.downloading, MediaState.downloadingList]);
 };
 
-const progress = computed(() => {
-  return progressStore.findAllProgress();
-});
+const progress = computed(() => progressStore.findAllProgress());
 
-const isDownloading = computed(() => {
-  return (progress.value.downloading ?? 0) > 0;
-});
+const isDownloading = computed(() => (progress.value.downloading ?? 0) > 0);
 
-const isCompleted = computed(() => {
-  return (progress.value.downloading ?? 0) === 0 && (progress.value.ready ?? 0) === 0 && (progress.value.done ?? 0) > 0;
+const isCompleted = computed(() =>
+  (progress.value.downloading ?? 0) === 0 && (progress.value.ready ?? 0) === 0 && (progress.value.done ?? 0) > 0);
+
+const completedVariant = computed(() => {
+  if (progress.value.failed === 0) return 'primary';
+  if (progress.value.failed === progress.value.total) return 'error';
+  return 'warning';
 });
 
 const selectedOptions = ref<DownloadOptions | undefined>(optionsStore.getGlobalOptions());
@@ -248,21 +250,12 @@ const resumeAllGroups = (): void => {
   mediaStore.resumeAllGroups();
 };
 
-const hasAuthConfigured = computed(() => {
-  return settingsStore.hasAuthConfigured() || strongholdStore.hasAvailableKeys();
-});
+const hasAuthConfigured = computed(() => settingsStore.hasAuthConfigured() || strongholdStore.hasAvailableKeys());
 const hasSubtitlesEnabled = computed(() => settingsStore.settings.subtitles.enabled);
 const hasGroups = computed(() => groupStore.countGroups() > 0);
 const hasSuccessfulGroups = computed(() => mediaStateStore.hasGroupWithState(MediaState.done));
 const hasErroredGroups = computed(() => mediaStateStore.hasGroupWithState(MediaState.error));
-const hasPendingGroups = computed(() => mediaStateStore.hasGroupWithState(
-  MediaState.fetching,
-  MediaState.fetchingList,
-  MediaState.playlistSelection,
-  MediaState.configure,
-  MediaState.paused,
-  MediaState.pausedList,
-));
+const hasPendingGroups = computed(() => mediaStateStore.hasGroupWithState(...PENDING_STATES));
 const hasPausedGroups = computed(() => mediaStateStore.hasGroupWithState(MediaState.paused, MediaState.pausedList));
 const hasDownloadingGroups = computed(() => mediaStateStore.hasGroupWithState(MediaState.downloading, MediaState.downloadingList));
 const hasQueueActions = computed(() => (

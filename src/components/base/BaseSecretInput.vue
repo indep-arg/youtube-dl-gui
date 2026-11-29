@@ -7,7 +7,7 @@
     <div class="join w-full">
       <input
           :id="id"
-          :type="reveal ? 'text' : (password ? 'password' : 'text')"
+          :type="password && !reveal ? 'password' : 'text'"
           class="input join-item w-full"
           :value="displayValue"
           :disabled="disabled"

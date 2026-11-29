@@ -12,7 +12,7 @@ export interface PartialDownloadSelection extends Section {
   chapterKey: string;
 }
 
-const ALL_CHAPTERS_VALUE = '__all__';
+export const ALL_CHAPTERS_VALUE = '__all__';
 
 export function formatSecondsAsClock(totalSeconds: number): string {
   const wholeSeconds = Math.max(0, Math.floor(totalSeconds));
@@ -95,12 +95,14 @@ export function createSelectionFromSection(
   chapters: Chapter[],
   durationSeconds?: number,
 ): PartialDownloadSelection {
-  const base = section ?? createDefaultSection(fallbackId, durationSeconds);
-  const chapterKey = section ? getChapterKeyForSection(base, chapters) : undefined;
+  if (!section) {
+    return createDefaultSelection(fallbackId, chapters, durationSeconds);
+  }
 
+  const chapterKey = getChapterKeyForSection(section, chapters);
   return {
-    ...base,
-    mode: chapterKey ? 'chapter' : (section ? 'time' : (chapters.length > 0 ? 'chapter' : 'time')),
+    ...section,
+    mode: chapterKey ? 'chapter' : 'time',
     chapterKey: chapterKey ?? (chapters.length > 0 ? ALL_CHAPTERS_VALUE : ''),
   };
 }
@@ -173,15 +175,10 @@ export function buildPartialDownloadOverride(
 ): OutputOverrides['partialDownload'] | undefined {
   if (!selection) return undefined;
 
-  if (selection.mode === 'chapter') {
-    return selection.chapterKey === ALL_CHAPTERS_VALUE
-      ? undefined
-      : toPartialDownloadPayload([{ id: selection.id, start: selection.start, end: selection.end }], durationSeconds);
-  }
-
-  if (isDefaultTimeRange(selection, durationSeconds)) {
-    return undefined;
-  }
+  const isWholeMedia = selection.mode === 'chapter'
+    ? selection.chapterKey === ALL_CHAPTERS_VALUE
+    : isDefaultTimeRange(selection, durationSeconds);
+  if (isWholeMedia) return undefined;
 
   return toPartialDownloadPayload(
     [{ id: selection.id, start: selection.start, end: selection.end }],

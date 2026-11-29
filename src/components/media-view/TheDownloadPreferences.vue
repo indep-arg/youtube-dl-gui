@@ -70,24 +70,25 @@ const { groupId } = defineProps({
 });
 
 const group = computed<Group | undefined>(() => groupStore.findGroupById(groupId));
+const currentGroupId = computed(() => group.value?.id ?? '');
 
 const selectedOptions = computed({
-  get: () => optionsStore.getOptions(group.value?.id ?? ''),
-  set: (value: DownloadOptions) => optionsStore.setOptions(group.value?.id ?? '', value),
+  get: () => optionsStore.getOptions(currentGroupId.value),
+  set: (value: DownloadOptions) => optionsStore.setOptions(currentGroupId.value, value),
 });
 
 const selectedEncodings = computed({
-  get: () => optionsStore.getEncodings(group.value?.id ?? ''),
+  get: () => optionsStore.getEncodings(currentGroupId.value),
   set: (value: EncodingOptions | undefined) => {
-    if (value) optionsStore.setEncodings(group.value?.id ?? '', value);
-    else optionsStore.removeEncodings(group.value?.id ?? '');
+    if (value) optionsStore.setEncodings(currentGroupId.value, value);
+    else optionsStore.removeEncodings(currentGroupId.value);
   },
 });
 const selectedTracks = computed({
-  get: () => optionsStore.getTracks(group.value?.id ?? ''),
+  get: () => optionsStore.getTracks(currentGroupId.value),
   set: (value: TrackOptions | undefined) => {
-    if (value) optionsStore.setTracks(group.value?.id ?? '', value);
-    else optionsStore.removeTracks(group.value?.id ?? '');
+    if (value) optionsStore.setTracks(currentGroupId.value, value);
+    else optionsStore.removeTracks(currentGroupId.value);
   },
 });
 const selectedTrackType = computed(() => selectedOptions.value?.trackType ?? TrackType.both);
@@ -114,10 +115,7 @@ watch(selectedOptions, () => {
   if (!group.value) return;
   const globalOptions = optionsStore.getGlobalOptions();
   if (!selectedOptions.value && globalOptions) {
-    optionsStore.applyOptionsToGroup(
-      group.value,
-      globalOptions,
-    );
+    optionsStore.applyOptionsToGroup(group.value, globalOptions);
   }
 });
 </script>

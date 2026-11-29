@@ -40,10 +40,6 @@ export const useMediaSizeStore = defineStore('media-size', () => {
     return undefined;
   }
 
-  const getSizes = (id: string): Size[] | undefined => {
-    return sizes.value[id];
-  };
-
   const getSize = (
     id: string,
     format: DownloadOptions,
@@ -86,15 +82,14 @@ export const useMediaSizeStore = defineStore('media-size', () => {
   function processMediaAddPayload(payload: MediaAddPayload) {
     const item = payload.item;
     if (!item.formats) return;
-    const highestFormat = sortFormats(item.formats)[0];
     if (item.filesize != null) {
-      sizes.value[payload.item.id] = [{
-        ...highestFormat,
+      sizes.value[item.id] = [{
+        ...sortFormats(item.formats)[0],
         trackType: TrackType.both,
         size: item.filesize,
       }];
     } else {
-      sizes.value[payload.item.id] = [];
+      sizes.value[item.id] = [];
     }
   }
 
@@ -105,7 +100,7 @@ export const useMediaSizeStore = defineStore('media-size', () => {
       size: item.filesize,
     };
 
-    const entries = sizes.value[payload.item.id] ?? [];
+    const entries = sizes.value[item.id] ?? [];
     const existingIndex = entries.findIndex(entry => matchesSizeRequest(entry, payload.format));
 
     if (existingIndex >= 0) {
@@ -114,11 +109,10 @@ export const useMediaSizeStore = defineStore('media-size', () => {
       entries.push(nextSize);
     }
 
-    sizes.value[payload.item.id] = entries;
+    sizes.value[item.id] = entries;
   }
 
-  // This function will only work for a group with a single item.
-  // If you want to request the size of a new group, this cannot be done for performance reasons.
+  // Only works for a group with a single item; whole groups are not sized for performance reasons.
   async function requestSize(
     url: string,
     groupId: string,
@@ -135,5 +129,5 @@ export const useMediaSizeStore = defineStore('media-size', () => {
     });
   }
 
-  return { sizes, getSizes, getSize, removeSizes, getSizeForGroup, processMediaAddPayload, processMediaSizePayload, requestSize };
+  return { sizes, getSize, removeSizes, getSizeForGroup, processMediaAddPayload, processMediaSizePayload, requestSize };
 });

@@ -125,9 +125,7 @@ const watchClipboardStore = useWatchClipboardStore();
 const doPolling = computed(() => settingsStore.settings.input.autoFillClipboard || watchClipboardStore.isActive);
 const hasActiveInputFilters = computed(() => isInputFiltersActive(settingsStore.settings.inputFilters));
 
-const { content: clipboardContent, poll } = useClipboard({
-  doPolling,
-});
+const { content: clipboardContent, poll } = useClipboard({ doPolling });
 
 const input = ref<HTMLInputElement | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
@@ -138,18 +136,12 @@ const inputPlaceholder = computed(() => {
     return t('layout.header.watchClipboardPlaceholder');
   }
   const defaultPlaceholder = t('layout.header.placeholder');
-  if (clipboardHasValidUrl.value) {
-    return clipboardContent.value ?? defaultPlaceholder;
-  } else {
-    return defaultPlaceholder;
-  }
+  return clipboardHasValidUrl.value ? (clipboardContent.value ?? defaultPlaceholder) : defaultPlaceholder;
 });
 
 const clipboardHasValidUrl = computed(() => isValidUrl(clipboardContent));
 
-const isInputDisabled = computed(() => {
-  return url.value.length === 0 && !clipboardHasValidUrl.value;
-});
+const isInputDisabled = computed(() => url.value.length === 0 && !clipboardHasValidUrl.value);
 
 const url = ref('');
 

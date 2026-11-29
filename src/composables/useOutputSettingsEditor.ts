@@ -54,7 +54,6 @@ export function useOutputSettingsEditor(outputState: Ref<OutputSettings>) {
       && outputState.value.video.customPostprocessMode === VideoPostprocessMode.reencode
     )
   ));
-  const showReencodeWarning = computed(() => videoRequiresReencode.value);
   const showKeepOriginalStreamsConflict = computed(
     () => keepOriginalStreamsVideo.value && videoRequiresReencode.value,
   );
@@ -87,7 +86,7 @@ export function useOutputSettingsEditor(outputState: Ref<OutputSettings>) {
     showVideoPostprocessArgs: isCustomVideoPostprocess,
     showVideoPostprocessMode: isCustomVideoPostprocess,
     showAudioPostprocessArgs,
-    showReencodeWarning,
+    showReencodeWarning: videoRequiresReencode,
     showKeepOriginalStreamsConflict,
     showMp42ContainerConflict,
   };

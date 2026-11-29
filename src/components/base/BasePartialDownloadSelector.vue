@@ -107,6 +107,7 @@ import { useI18n } from 'vue-i18n';
 import { ExclamationTriangleIcon } from '@heroicons/vue/24/solid';
 import BaseButton from './BaseButton.vue';
 import {
+  ALL_CHAPTERS_VALUE,
   createDefaultSection,
   formatSecondsAsClock,
   normalizeTimestampInput,
@@ -120,8 +121,6 @@ interface ChapterOption {
   label: string;
   chapter?: Chapter;
 }
-
-const ALL_CHAPTERS_VALUE = '__all__';
 
 const selection = defineModel<PartialDownloadSelection>({ required: true });
 

@@ -1,7 +1,7 @@
 <template>
   <div class="relative h-full">
     <empty-state v-if="groupStore.countGroups() === 0 && !isDragging" />
-    <drag-state v-else-if="groupStore.countGroups() === 0 && isDragging" />
+    <drag-state v-else-if="groupStore.countGroups() === 0" />
 
     <div
         v-else

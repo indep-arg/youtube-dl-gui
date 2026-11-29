@@ -118,13 +118,12 @@ export function getPreferredAutoSubtitleLanguages(codes: string[]): string[] {
 
 export function detectBrowserLanguageCodes(): string[] {
   let candidates: readonly string[] = [];
-
   if (typeof navigator !== 'undefined') {
-    candidates = navigator.languages?.length
-      ? navigator.languages
-      : navigator.language
-        ? [navigator.language]
-        : [];
+    if (navigator.languages?.length) {
+      candidates = navigator.languages;
+    } else if (navigator.language) {
+      candidates = [navigator.language];
+    }
   }
 
   const normalized = new Set<string>();

@@ -1,14 +1,10 @@
 import { TrackType, DownloadOptions, MediaCodec, MediaFormat, MediaTrack } from '../tauri/types/media';
 import { SelectOption } from './forms';
-import { approxAudio, approxVideo, sortFormats } from './formats';
+import { approxAudio, approxVideo, codecId, sortFormats } from './formats';
 import { languageOptionsLookup } from './subtitles/languages';
 
 function normalizeCodec(codec: string): string {
   return codec.trim().toLowerCase();
-}
-
-function codecId(codec: MediaCodec): string {
-  return typeof codec === 'string' ? codec : codec.id;
 }
 
 function codecLabel(codec: MediaCodec): string {
@@ -149,8 +145,6 @@ export function buildTrackResolutionLabels(
 }
 
 function formatTrackLabel(track: MediaTrack): string {
-  if (track.id === 'auto') return track.label || 'Auto';
-
   const parts: string[] = [];
   const languageName = resolveLanguageName(track.language);
   if (languageName) parts.push(languageName);

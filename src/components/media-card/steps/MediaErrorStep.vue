@@ -51,8 +51,31 @@ const SITE_CHANGED_CODES = ['unableToExtractInitialData', 'unableToExtractIdOrIn
 const lastFatal = computed(() => diagnosticsStore.findLastFatalByGroupId(group.id));
 const lastDiagnostic = computed(() => diagnosticsStore.findLastDiagnosticByGroupId(group.id));
 
-const error = computed(() => {
-  let diagnostic: MediaDiagnostic = {
+function diagnosticFromFatal(fatal: MediaFatal, code: string, raw: string): MediaDiagnostic {
+  return {
+    id: fatal.id,
+    code,
+    groupId: group.id,
+    raw,
+    message: fatal.message,
+    level: 'error',
+    component: 'runner',
+    timestamp: fatal.timestamp,
+  };
+}
+
+const error = computed((): MediaDiagnostic => {
+  const fatal = lastFatal.value;
+  if (fatal?.internal) {
+    return diagnosticFromFatal(fatal, 'unknown', fatal.details ?? 'unknown');
+  }
+  if (fatal && lastDiagnostic.value) {
+    return lastDiagnostic.value;
+  }
+  if (fatal?.exitCode === 101) {
+    return diagnosticFromFatal(fatal, 'rejectedByFilter', fatal.details ?? '');
+  }
+  return {
     id: 'unknown',
     code: 'unknown',
     groupId: group.id,
@@ -62,32 +85,6 @@ const error = computed(() => {
     component: null,
     timestamp: 0,
   };
-
-  if (!lastFatal.value && !lastDiagnostic.value) {
-    return diagnostic;
-  } else if (lastFatal.value) {
-    if (lastFatal.value.internal) {
-      diagnostic.id = lastFatal.value.id;
-      diagnostic.message = lastFatal.value.message;
-      diagnostic.code = 'unknown';
-      diagnostic.component = 'runner';
-      diagnostic.raw = lastFatal.value.details ?? 'unknown';
-      diagnostic.level = 'error';
-      diagnostic.timestamp = lastFatal.value.timestamp;
-    } else if (lastDiagnostic.value) {
-      diagnostic = lastDiagnostic.value;
-    } else if (lastFatal.value.exitCode === 101) {
-      diagnostic.id = lastFatal.value.id;
-      diagnostic.message = lastFatal.value.message;
-      diagnostic.code = 'rejectedByFilter';
-      diagnostic.component = 'runner';
-      diagnostic.raw = lastFatal.value.details ?? '';
-      diagnostic.level = 'error';
-      diagnostic.timestamp = lastFatal.value.timestamp;
-    }
-  }
-
-  return diagnostic;
 });
 
 const { diagnosticDisplay } = useDiagnostic(error, true);

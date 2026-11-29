@@ -12,7 +12,8 @@ type UrlImportToast = {
   style: ToastStyle;
 };
 
-const URL_MATCHER = /https?:\/\/[^\s<>"'`]+/gi;
+// Commas end a URL because import files may be CSV.
+const URL_MATCHER = /https?:\/\/[^\s<>"'`,]+/gi;
 
 function unique(urls: string[]): string[] {
   return [...new Set(urls)];

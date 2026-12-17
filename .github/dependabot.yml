@@ -29,6 +29,8 @@ updates:
     groups:
       # Keep the JavaScript side of Tauri together; it must match the Rust crate
       # (see the cargo entry below), so merge both updates at the same time.
+      # A new @tauri-apps/cli also needs TAURI_REV in
+      # .github/actions/setup-appimage-tauri-cli and the patch updated by hand.
       tauri:
         patterns: ["@tauri-apps/*"]
       minor-and-patch:

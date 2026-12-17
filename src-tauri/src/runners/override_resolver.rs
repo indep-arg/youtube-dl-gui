@@ -2,11 +2,11 @@ use crate::models::download::{
   AudioOutputOverrides, AuthOverrides, InputOverrides, NetworkOverrides, OutputOverrides,
   SponsorBlockOverrides, SubtitleOverrides, VideoOutputOverrides,
 };
+use crate::secrets::AuthSecrets;
 use crate::state::config_models::{
   AudioOutputSettings, AuthSettings, InputSettings, NetworkSettings, OutputSettings,
   SponsorBlockSettings, SubtitleSettings, VideoOutputSettings,
 };
-use crate::stronghold::stronghold_state::AuthSecrets;
 
 macro_rules! apply_nested_patch {
   ($patch:expr_2021, $target:expr_2021, $field:ident) => {
@@ -155,8 +155,8 @@ mod tests {
     AudioPostprocessPreset, TranscodePolicy, VideoContainer, VideoPostprocessMode,
     VideoPostprocessPreset,
   };
+  use crate::secrets::AuthSecrets;
   use crate::state::config_models::{AuthSettings, OutputSettings, SubtitleSettings};
-  use crate::stronghold::stronghold_state::AuthSecrets;
 
   #[test]
   fn resolve_output_applies_partial_nested_patch() {

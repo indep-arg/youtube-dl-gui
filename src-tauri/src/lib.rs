@@ -13,8 +13,8 @@ mod parsers;
 mod paths;
 mod runners;
 mod scheduling;
+mod secrets;
 mod state;
-mod stronghold;
 mod tray;
 mod window;
 
@@ -28,13 +28,13 @@ use crate::paths::PathsManager;
 use crate::scheduling::concurrency::DynamicSemaphore;
 use crate::scheduling::download_pipeline::{DownloadSender, setup_download_dispatcher};
 use crate::scheduling::fetch_pipeline::{FetchSender, setup_fetch_dispatcher};
+use crate::secrets::{KeyringBackend, SecretStore, legacy_vault};
 use crate::state::config::ConfigHandle;
 use crate::state::library::LibraryHandle;
 use crate::state::preferences::PreferencesHandle;
 use crate::tray::{TrayState, create_tray};
 use crate::window::{restore_main_window, setup_close_behaviour, track_main_window};
 use std::sync::{Arc, Mutex as StdMutex};
-use stronghold::stronghold_state;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tokio::sync::Mutex;
@@ -62,7 +62,6 @@ pub fn run() {
     .plugin(tauri_plugin_store::Builder::new().build())
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_clipboard_manager::init())
-    .plugin(tauri_plugin_keyring::init())
     // Opens target="_blank" links in the browser. The opener plugin's own link handler passes a URL
     // object, which the isolation pattern cannot clone, so it never reaches the backend.
     .plugin(tauri_plugin_shell::init())
@@ -121,13 +120,18 @@ pub fn run() {
       handle.manage(BinariesState::default());
       handle.manage(BinariesManager::new(handle));
 
-      let stronghold_path = path_handle.app_dir().join("vault.hold");
-      handle.manage(stronghold_state::StrongholdState::new(stronghold_path));
+      handle.manage(SecretStore::new(
+        path_handle.app_dir().join("secrets.json"),
+        Box::new(KeyringBackend),
+      ));
 
       #[cfg(not(all(target_os = "macos", debug_assertions)))]
       {
-        let state_ref = handle.state::<stronghold_state::StrongholdState>();
-        stronghold_state::init_on_startup(handle, &state_ref);
+        let store = handle.state::<SecretStore>();
+        match legacy_vault::migrate(&store, &path_handle.app_dir().join("vault.hold")) {
+          Ok(()) => store.load(),
+          Err(e) => store.set_init_error(e),
+        }
       }
 
       setup_menu(handle);

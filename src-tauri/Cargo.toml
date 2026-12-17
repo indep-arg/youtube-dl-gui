@@ -47,7 +47,7 @@ hex = "0.4"
 zip = "9.0.5"
 tar = "0.4.46"
 bzip2 = "0.6.1"
-tauri-plugin-keyring = "0.1.0"
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 rand = "0.10.3"
 tauri-plugin-stronghold = "2.4.0"
 tracing = "0.1.44"

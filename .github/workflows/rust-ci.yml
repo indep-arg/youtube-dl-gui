@@ -198,7 +198,11 @@ jobs:
             '  </dependency>',
             '</assembly>'
           )
-          $tests = Get-ChildItem src-tauri/target/debug/deps -Filter 'open_video_downloader_lib-*.exe'
+          # Cargo reports where it wrote each test executable; the folder changed in Rust 1.100.
+          $tests = cargo test --manifest-path=src-tauri/Cargo.toml --all-features --all-targets --locked --no-run --message-format=json |
+            ConvertFrom-Json |
+            Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.target.name -eq 'open_video_downloader_lib' } |
+            ForEach-Object { Get-Item $_.executable }
           if (-not $tests) { Write-Error "No test executable found"; exit 1 }
           foreach ($test in $tests) {
             Set-Content -Path "$($test.FullName).manifest" -Value ($lines -join "`n") -Encoding UTF8

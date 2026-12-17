@@ -1,18 +1,14 @@
 # Settings for `cargo audit` (run it from src-tauri).
 #
-# Old copies of the zip crate are pulled in by crates we do not control:
-#   zip 4.6.1 comes from tauri-plugin-updater (already on its latest version)
-#   zip 8.6.0 comes from libsodium-sys-stable, a build dependency of the vault
-# The app's own zip is 9.x, where these are fixed, and it does not call ZipArchive::extract.
-# Remove these lines once the updater plugin moves to zip 9 or later.
-#
 # crypto-bigint 0.5.5 (RUSTSEC-2026-0387, timing leaks) comes from k256 inside iota-crypto,
 # a dependency of tauri-plugin-stronghold. The vault does not sign with secp256k1.
 # Remove the line once iota-crypto moves to crypto-bigint 0.7.6 or later.
+#
+# curve25519-dalek 4.1.3 (RUSTSEC-2026-0620) also comes from iota-crypto. The bug is in the
+# AVX-512 backend, which is only compiled with a nightly toolchain; CI builds with stable.
+# Remove the line once iota-crypto moves to curve25519-dalek 5.1 or later.
 [advisories]
 ignore = [
-  "RUSTSEC-2026-0367",
-  "RUSTSEC-2026-0368",
-  "RUSTSEC-2026-0369",
   "RUSTSEC-2026-0387",
+  "RUSTSEC-2026-0620",
 ]

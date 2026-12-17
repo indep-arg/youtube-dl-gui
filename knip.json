@@ -3,10 +3,6 @@
   "ignoreFiles": [
     "src/tauri/types/diagnostics.ts"
   ],
-  "ignoreUnresolved": [
-    "/src/stores/media/group.ts",
-    "/src/stores/media/state.ts"
-  ],
   "ignoreBinaries": [
     "wl-copy",
     "wl-paste"

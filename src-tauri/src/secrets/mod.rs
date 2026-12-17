@@ -28,21 +28,39 @@ pub struct AuthSecrets {
 
 pub trait SecretBackend: Send + Sync {
   fn get(&self, account: &str) -> Result<Option<Vec<u8>>, String>;
+  /// Reads an entry written as a password, which Windows stores as UTF-16.
+  fn get_password(&self, account: &str) -> Result<Option<String>, String>;
   fn set(&self, account: &str, value: &[u8]) -> Result<(), String>;
   fn delete(&self, account: &str) -> Result<(), String>;
 }
 
-pub struct KeyringBackend;
+pub struct KeyringBackend {
+  service: String,
+}
 
 impl KeyringBackend {
-  fn entry(account: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, account).map_err(|e| e.to_string())
+  pub fn new(service: &str) -> Self {
+    Self {
+      service: service.to_string(),
+    }
+  }
+
+  fn entry(&self, account: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(&self.service, account).map_err(|e| e.to_string())
   }
 }
 
 impl SecretBackend for KeyringBackend {
   fn get(&self, account: &str) -> Result<Option<Vec<u8>>, String> {
-    match Self::entry(account)?.get_secret() {
+    match self.entry(account)?.get_secret() {
+      Ok(value) => Ok(Some(value)),
+      Err(keyring::Error::NoEntry) => Ok(None),
+      Err(e) => Err(e.to_string()),
+    }
+  }
+
+  fn get_password(&self, account: &str) -> Result<Option<String>, String> {
+    match self.entry(account)?.get_password() {
       Ok(value) => Ok(Some(value)),
       Err(keyring::Error::NoEntry) => Ok(None),
       Err(e) => Err(e.to_string()),
@@ -50,13 +68,14 @@ impl SecretBackend for KeyringBackend {
   }
 
   fn set(&self, account: &str, value: &[u8]) -> Result<(), String> {
-    Self::entry(account)?
+    self
+      .entry(account)?
       .set_secret(value)
       .map_err(|e| e.to_string())
   }
 
   fn delete(&self, account: &str) -> Result<(), String> {
-    match Self::entry(account)?.delete_credential() {
+    match self.entry(account)?.delete_credential() {
       Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
       Err(e) => Err(e.to_string()),
     }
@@ -248,6 +267,13 @@ pub mod tests {
       Ok(self.entries.lock().unwrap().get(account).cloned())
     }
 
+    fn get_password(&self, account: &str) -> Result<Option<String>, String> {
+      self
+        .get(account)?
+        .map(|bytes| String::from_utf8(bytes).map_err(|e| e.to_string()))
+        .transpose()
+    }
+
     fn set(&self, account: &str, value: &[u8]) -> Result<(), String> {
       if *self.fail_writes.lock().unwrap() {
         return Err("keyring is locked".into());
@@ -356,5 +382,40 @@ pub mod tests {
     assert!(store.enable().is_err());
     assert!(!store.is_unlocked());
     assert!(!dir.join("secrets.json").exists());
+  }
+
+  #[test]
+  #[ignore = "uses the system keyring"]
+  fn values_round_trip_through_the_real_keyring() {
+    let service = format!("ovd-test-{}", uuid::Uuid::new_v4());
+    let dir = temp_dir();
+    let open = || {
+      SecretStore::new(
+        dir.join("secrets.json"),
+        Box::new(KeyringBackend::new(&service)),
+      )
+    };
+    let store = open();
+    store.enable().unwrap();
+    store
+      .set(entries(&[
+        ("auth.username", Some("me")),
+        ("auth.headers", Some("X-Name: Zoë")),
+      ]))
+      .unwrap();
+
+    let restarted = open();
+    restarted.load();
+    assert_eq!(restarted.init_error(), None);
+    let secrets = restarted.load_auth_secrets().unwrap();
+    assert_eq!(secrets.username.as_deref(), Some("me"));
+    assert_eq!(secrets.headers, vec!["X-Name: Zoë"]);
+
+    restarted
+      .set(entries(&[("auth.username", None), ("auth.headers", None)]))
+      .unwrap();
+    let backend = KeyringBackend::new(&service);
+    assert_eq!(backend.get("auth.username").unwrap(), None);
+    assert_eq!(backend.get("auth.headers").unwrap(), None);
   }
 }

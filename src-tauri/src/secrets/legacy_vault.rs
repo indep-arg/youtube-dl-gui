@@ -34,7 +34,7 @@ pub fn migrate(store: &SecretStore, vault_path: &Path) -> Result<(), String> {
   }
   let encoded = store
     .backend
-    .get(MASTER_KEY_ACCOUNT)
+    .get_password(MASTER_KEY_ACCOUNT)
     .map_err(|e| format!("Secure keyring unavailable: {e}"))?;
   let Some(encoded) = encoded else {
     tracing::warn!("The old vault cannot be migrated: its key is not in the keyring");
@@ -142,5 +142,44 @@ mod tests {
 
     assert!(vault.exists());
     assert!(!store.is_unlocked());
+  }
+
+  #[test]
+  #[ignore = "uses the system keyring"]
+  fn the_old_vault_moves_to_the_real_keyring() {
+    let service = format!("ovd-test-{}", uuid::Uuid::new_v4());
+    let master_key = keyring::Entry::new(&service, MASTER_KEY_ACCOUNT).unwrap();
+    // Earlier versions saved the key with set_password through tauri-plugin-keyring.
+    master_key
+      .set_password(&general_purpose::STANDARD.encode(KEY))
+      .unwrap();
+    let dir = temp_dir();
+    let vault = dir.join("vault.hold");
+    write_vault(
+      &vault,
+      &[("auth.password", "secret"), ("video.password", "v")],
+    );
+    let store = SecretStore::new(
+      dir.join("secrets.json"),
+      Box::new(crate::secrets::KeyringBackend::new(&service)),
+    );
+
+    migrate(&store, &vault).unwrap();
+    store.load();
+
+    assert!(!vault.exists());
+    assert!(matches!(
+      master_key.get_password(),
+      Err(keyring::Error::NoEntry)
+    ));
+    let secrets = store.load_auth_secrets().unwrap();
+    assert_eq!(secrets.password.as_deref(), Some("secret"));
+    assert_eq!(secrets.video_password.as_deref(), Some("v"));
+    store
+      .set(BTreeMap::from([
+        ("auth.password".to_string(), None),
+        ("video.password".to_string(), None),
+      ]))
+      .unwrap();
   }
 }

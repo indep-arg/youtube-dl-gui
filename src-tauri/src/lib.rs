@@ -28,7 +28,7 @@ use crate::paths::PathsManager;
 use crate::scheduling::concurrency::DynamicSemaphore;
 use crate::scheduling::download_pipeline::{DownloadSender, setup_download_dispatcher};
 use crate::scheduling::fetch_pipeline::{FetchSender, setup_fetch_dispatcher};
-use crate::secrets::{KeyringBackend, SecretStore, legacy_vault};
+use crate::secrets::{KeyringBackend, SERVICE, SecretStore, legacy_vault};
 use crate::state::config::ConfigHandle;
 use crate::state::library::LibraryHandle;
 use crate::state::preferences::PreferencesHandle;
@@ -122,7 +122,7 @@ pub fn run() {
 
       handle.manage(SecretStore::new(
         path_handle.app_dir().join("secrets.json"),
-        Box::new(KeyringBackend),
+        Box::new(KeyringBackend::new(SERVICE)),
       ));
 
       #[cfg(not(all(target_os = "macos", debug_assertions)))]

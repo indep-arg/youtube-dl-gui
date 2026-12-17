@@ -15,7 +15,7 @@ npm run test:app              # after that: no internet needed
 
 - **tauri-driver**: `cargo install tauri-driver --locked`.
 - **WebKitWebDriver** of the same version as the system WebKitGTK:
-  - Debian and Ubuntu: `sudo apt install webkit2gtk-driver`.
+  - Debian and Ubuntu: `sudo apt install webkitgtk-webdriver` (`webkit2gtk-driver` in older releases).
   - Fedora: it comes in the `webkitgtk6.0` package. Without installing it:
     `dnf download webkitgtk6.0 --arch x86_64`, then
     `rpm2cpio webkitgtk6.0-*.rpm | cpio -idm ./usr/bin/WebKitWebDriver` and copy the file to

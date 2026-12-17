@@ -1,6 +1,6 @@
 New AppImage format for tauri-cli, originally developed against the
 @tauri-apps/cli-v2.12.3 release (tauri-apps/tauri@59b63ab500da9859f12d8888c3298bc29bba0b92),
-and currently applied to tauri-cli-v2.12.6 (tauri-apps/tauri@9319e539f34237035cb4693bed9246660bc0a926).
+and currently applied to tauri-cli-v2.13.1 (tauri-apps/tauri@e8a798648533627cda58889c09ec970a47e56dc8).
 
 The changes come from https://github.com/tauri-apps/tauri/pull/12491 at 3b69f58,
 which is not merged yet. On top of it, quick-sharun is pinned to the latest
@@ -413,26 +413,6 @@ index b344c9bb..067caf9a 100644
  }
  
  /// The RPM bundle settings.
-diff --git a/crates/tauri-bundler/src/utils/http_utils.rs b/crates/tauri-bundler/src/utils/http_utils.rs
-index 22135924..fd111130 100644
---- a/crates/tauri-bundler/src/utils/http_utils.rs
-+++ b/crates/tauri-bundler/src/utils/http_utils.rs
-@@ -97,7 +97,6 @@ pub fn download(url: &str) -> crate::Result<Vec<u8>> {
- #[allow(dead_code)]
- #[derive(Clone, Copy)]
- pub enum HashAlgorithm {
--  #[cfg(target_os = "windows")]
-   Sha256,
-   Sha1,
- }
-@@ -118,7 +117,6 @@ pub fn download_and_verify(
- #[allow(dead_code)]
- pub fn verify_hash(data: &[u8], hash: &str, hash_algorithm: HashAlgorithm) -> crate::Result<()> {
-   match hash_algorithm {
--    #[cfg(target_os = "windows")]
-     HashAlgorithm::Sha256 => {
-       let hasher = sha2::Sha256::new();
-       verify_data_with_hasher(data, hash, hasher)
 diff --git a/crates/tauri-cli/config.schema.json b/crates/tauri-cli/config.schema.json
 index 496ca355..c94659b1 100644
 --- a/crates/tauri-cli/config.schema.json
@@ -581,7 +561,7 @@ diff --git a/crates/tauri-utils/src/config.rs b/crates/tauri-utils/src/config.rs
 index 5733abf7..4bdc5685 100644
 --- a/crates/tauri-utils/src/config.rs
 +++ b/crates/tauri-utils/src/config.rs
-@@ -329,6 +329,34 @@ pub struct AppImageConfig {
+@@ -337,6 +337,34 @@ pub struct AppImageConfig {
    /// The files to include in the Appimage Binary.
    #[serde(default)]
    pub files: HashMap<PathBuf, PathBuf>,
@@ -615,7 +595,7 @@ index 5733abf7..4bdc5685 100644
 +  pub update_information: Option<String>,
  }
  
- /// Configuration for Debian (.deb) bundles.
+ const ZSTD_MIN_CLEVEL: i32 = -1 << 17;
 diff --git a/crates/tauri-utils/src/lib.rs b/crates/tauri-utils/src/lib.rs
 index ff388d5b..0dc0975a 100644
 --- a/crates/tauri-utils/src/lib.rs

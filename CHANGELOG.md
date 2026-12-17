@@ -17,6 +17,16 @@ Releases are tagged `app-vYEAR.MONTH.N` and the version is kept equal in
 The number does not say whether a release breaks anything. Breaking changes are listed in
 this file under **Breaking changes**.
 
+## 2026.12.0
+
+### Changes
+
+- Usernames, passwords and headers saved under Authentication are now used for downloads. Before, they
+  were saved but never passed to yt-dlp.
+- Saved credentials are kept in the system keyring. Credentials from earlier versions are moved there
+  the first time this version starts.
+- Updated Tauri and the other libraries the app is built on.
+
 ## 2026.11.1
 
 ### Changes

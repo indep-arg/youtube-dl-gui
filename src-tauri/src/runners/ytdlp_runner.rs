@@ -13,11 +13,11 @@ use crate::runners::ytdlp_process::{
   platform_process_from_child, track_running,
 };
 use crate::scheduling::group_state::{RunReceiver, is_running};
+use crate::secrets::{AuthSecrets, SecretStore};
 use crate::state::config_models::{
   AuthSettings, Config, NetworkSettings, OutputSettings, SponsorBlockSettings, SubtitleSettings,
 };
 use crate::state::preferences_models::Preferences;
-use crate::stronghold::stronghold_state::{AuthSecrets, StrongholdState};
 use crate::{SharedConfig, SharedPreferences};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufReader, Read};
@@ -132,8 +132,8 @@ impl<'a> YtdlpRunner<'a> {
 
     let stored_secrets = self
       .app
-      .try_state::<StrongholdState>()
-      .and_then(|sh_state| sh_state.load_auth_secrets().ok())
+      .try_state::<SecretStore>()
+      .and_then(|store| store.load_auth_secrets().ok())
       .unwrap_or_default();
     self.secret_args = auth_secret_args(resolve_with_patch(&stored_secrets, auth_overrides));
 
@@ -943,8 +943,8 @@ mod tests {
     build_subtitle_args, normalize_extractor_args, summarize_args_for_log,
   };
   use crate::models::SubtitleInventory;
+  use crate::secrets::AuthSecrets;
   use crate::state::config_models::{NetworkSettings, SponsorBlockSettings, SubtitleSettings};
-  use crate::stronghold::stronghold_state::AuthSecrets;
 
   fn inventory(manual: &[&str], automatic: &[&str]) -> SubtitleInventory {
     SubtitleInventory {

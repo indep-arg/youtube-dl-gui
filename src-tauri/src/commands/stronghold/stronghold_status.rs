@@ -1,4 +1,4 @@
-use crate::stronghold::stronghold_state::StrongholdState;
+use crate::secrets::SecretStore;
 use tauri::State;
 
 #[derive(serde::Serialize)]
@@ -8,15 +8,15 @@ pub struct VaultStatus {
 }
 
 impl VaultStatus {
-  pub fn of(state: &StrongholdState) -> Self {
+  pub fn of(state: &SecretStore) -> Self {
     Self {
-      unlocked: state.inner.lock().unwrap().is_some(),
-      init_error: state.init_error.lock().unwrap().clone(),
+      unlocked: state.is_unlocked(),
+      init_error: state.init_error(),
     }
   }
 }
 
 #[tauri::command]
-pub async fn stronghold_status(state: State<'_, StrongholdState>) -> Result<VaultStatus, String> {
+pub async fn stronghold_status(state: State<'_, SecretStore>) -> Result<VaultStatus, String> {
   Ok(VaultStatus::of(&state))
 }

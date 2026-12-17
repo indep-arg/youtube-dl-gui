@@ -1,6 +1,6 @@
 [package]
 name = "open-video-downloader"
-version = "2026.11.1"
+version = "2026.12.0"
 description = "Download videos from all over the web."
 license = "AGPL-3.0-or-later"
 authors = ["Jelle Glebbeek", "indep-arg"]
@@ -16,13 +16,10 @@ name = "open_video_downloader_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = ["isolation"] }
+tauri-build = { version = "2.8.1", features = ["isolation"] }
 
 [dependencies]
-# Pinned to ~2.12 together with @tauri-apps/api and @tauri-apps/cli in package.json.
-# tauri 2.13 needs gtk 0.19, but tauri-plugin-dialog 2.8.4 still uses rfd 0.17 (gtk 0.18).
-# Unpin all three when a tauri-plugin-dialog release uses rfd 0.18.
-tauri = { version = "~2.12.5", features = ["isolation", "image-png", "tray-icon"] }
+tauri = { version = "2.13.1", features = ["isolation", "image-png", "tray-icon"] }
 tauri-plugin-opener = "2.7.2"
 tauri-plugin-global-shortcut = "2.4.1"
 serde = { version = "1", features = ["derive"] }
@@ -31,7 +28,7 @@ tauri-plugin-shell = "2"
 uuid = { version = "1.28.0", features = ["v4"] }
 futures = "0.3.34"
 tauri-plugin-clipboard-manager = "2"
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = "2.9.0"
 tauri-plugin-store = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
@@ -47,7 +44,7 @@ hex = "0.4"
 zip = "9.0.5"
 tar = "0.4.46"
 bzip2 = "0.6.1"
-tauri-plugin-keyring = "0.1.0"
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 rand = "0.10.3"
 tauri-plugin-stronghold = "2.4.0"
 tracing = "0.1.44"
@@ -61,7 +58,7 @@ shlex = "2.0.1"
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz", "optimization"] }
 
 [dev-dependencies]
-tauri = { version = "~2.12.5", features = ["test"] }
+tauri = { version = "2.13.1", features = ["test"] }
 # Only the tests write .tar.xz files.
 lzma-rust2 = { version = "0.25.0", default-features = false, features = ["std", "xz", "encoder"] }
 

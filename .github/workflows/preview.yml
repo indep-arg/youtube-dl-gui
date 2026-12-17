@@ -43,10 +43,10 @@ jobs:
           node-version: 24
           cache: 'npm'
 
-      - name: Install Rust 1.100.1
+      - name: Install Rust 1.99.1
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # rust-toolchain action
         with:
-          toolchain: 1.100.1
+          toolchain: 1.99.1
 
       # Pinned by hand: Dependabot does not update tools installed like this.
       - name: Install cargo-about

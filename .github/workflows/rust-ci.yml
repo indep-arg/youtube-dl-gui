@@ -63,10 +63,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-target-
 
-      - name: Set up Rust toolchain (1.100.1 + Clippy)
+      - name: Set up Rust toolchain (1.99.1 + Clippy)
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # rust-toolchain action
         with:
-          toolchain: 1.100.1
+          toolchain: 1.99.1
           components: clippy,rustfmt
 
       - name: Run clippy
@@ -118,10 +118,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-target-
 
-      - name: Set up Rust toolchain (1.100.1 + LLVM tools)
+      - name: Set up Rust toolchain (1.99.1 + LLVM tools)
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # rust-toolchain action
         with:
-          toolchain: 1.100.1
+          toolchain: 1.99.1
           components: llvm-tools-preview
 
       - name: Install cargo-llvm-cov
@@ -165,10 +165,10 @@ jobs:
           npm ci
           npm run build:isolation
 
-      - name: Set up Rust toolchain (1.100.1 + Clippy)
+      - name: Set up Rust toolchain (1.99.1 + Clippy)
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # rust-toolchain action
         with:
-          toolchain: 1.100.1
+          toolchain: 1.99.1
           components: clippy
 
       - name: Rust cache
@@ -198,7 +198,7 @@ jobs:
             '  </dependency>',
             '</assembly>'
           )
-          # Cargo reports where it wrote each test executable; the folder changed in Rust 1.100.
+          # Cargo reports where it wrote each test executable, because newer versions use another folder.
           $tests = cargo test --manifest-path=src-tauri/Cargo.toml --all-features --all-targets --locked --no-run --message-format=json |
             ConvertFrom-Json |
             Where-Object { $_.reason -eq 'compiler-artifact' -and $_.executable -and $_.target.name -eq 'open_video_downloader_lib' } |

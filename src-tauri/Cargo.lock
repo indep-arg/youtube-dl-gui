@@ -3034,6 +3034,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+dependencies = [
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "mac-notification-sys"
 version = "0.6.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3596,7 +3605,7 @@ dependencies = [
  "indexmap 2.15.0",
  "keyring",
  "libc",
- "lzma-rust2",
+ "lzma-rust2 0.27.0",
  "notify-rust",
  "rand 0.10.5",
  "regex",
@@ -7514,7 +7523,7 @@ dependencies = [
  "hmac 0.13.0",
  "indexmap 2.15.0",
  "libc",
- "lzma-rust2",
+ "lzma-rust2 0.25.0",
  "memchr",
  "nix 0.32.0",
  "pbkdf2 0.13.0",
